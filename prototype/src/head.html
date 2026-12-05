@@ -1,0 +1,240 @@
+<title>Agent Town Prototype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: the diorama follows your resident on the left; the owner panel sits beside it and stacks under it on phones. */
+:root{
+  --bg:#ECEAE4; --surface:#FFFFFF; --surface-2:#F5F3EE; --fg:#202421; --muted:#5A615C; --line:#D6D2C8;
+  --accent:#2E6B4E; --accent-fg:#FFFFFF; --me:#DDEFE4; --them:#F1EFEA; --note-bg:#FBEBD8; --note-fg:#7A3E0C;
+  --chip:#E6EFEA; --chip-fg:#1F4A36; --warn:#B4532A; --bar:#3F8F6A; --bar-bg:#E3E0D8; --gold:#F2C14E;
+  /* Noto Sans SC supplies the Chinese glyphs; its stylesheet is only fetched when Chinese is switched on */
+  --font-display:'Fredoka','Noto Sans SC','Trebuchet MS',system-ui,sans-serif; --font-body:Inter,'Noto Sans SC',system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#171A18; --surface:#222724; --surface-2:#1C201E; --fg:#ECEEEA; --muted:#A7AFA9; --line:#363D39;
+  --accent:#6BC199; --accent-fg:#0E1A14; --me:#24402F; --them:#2B302D; --note-bg:#3A2A18; --note-fg:#F2C995;
+  --chip:#27362E; --chip-fg:#BFE3D0; --warn:#F0A27C; --bar:#6BC199; --bar-bg:#333A36; --gold:#F2C14E; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#171A18; --surface:#222724; --surface-2:#1C201E; --fg:#ECEEEA; --muted:#A7AFA9; --line:#363D39;
+  --accent:#6BC199; --accent-fg:#0E1A14; --me:#24402F; --them:#2B302D; --note-bg:#3A2A18; --note-fg:#F2C995;
+  --chip:#27362E; --chip-fg:#BFE3D0; --warn:#F0A27C; --bar:#6BC199; --bar-bg:#333A36; --gold:#F2C14E; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.45;margin:0;overflow-x:hidden}
+.wrap{max-width:1280px;margin:0 auto;padding-block:20px 32px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px}
+h1{margin:0;font-family:var(--font-display);font-weight:600;font-size:30px;letter-spacing:.01em;text-wrap:balance}
+.sub{margin:2px 0 0;color:var(--muted);font-size:14px}
+.clock{font-family:var(--font-display);font-size:18px;font-weight:500;font-variant-numeric:tabular-nums;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;white-space:nowrap}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.lang{display:inline-flex;gap:2px;padding:2px;background:var(--surface);border:1px solid var(--line);border-radius:999px}
+.lang button{min-width:48px;min-height:44px;border:0;border-radius:999px;padding:0 12px;background:transparent;color:var(--muted);font:600 14px var(--font-body);cursor:pointer;white-space:nowrap}
+.lang button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
+.game{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
+@media (max-width:960px){.game{grid-template-columns:minmax(0,1fr)}}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.world{position:relative;border-radius:18px;overflow:hidden;background:#BFD9E6;min-width:0;aspect-ratio:3/2}
+@media (max-width:600px){.world{aspect-ratio:1/1}}
+canvas#cv{display:block;width:100%;height:100%;touch-action:manipulation;cursor:pointer}
+.overlay-ui{position:absolute;left:10px;right:10px;bottom:10px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px;pointer-events:none;flex-wrap:wrap}
+.overlay-ui > *{pointer-events:auto}
+.where{background:rgba(255,255,255,.9);color:#202421;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;max-width:100%}
+.tools{display:flex;gap:6px}
+.tools button{min-width:44px;height:44px;border:0;border-radius:12px;background:rgba(255,255,255,.9);color:#202421;font:600 14px var(--font-body);padding:0 10px;cursor:pointer;white-space:nowrap}
+.tools button[aria-pressed="true"]{background:#2E6B4E;color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card h2{margin:0;font-family:var(--font-display);font-weight:600;font-size:18px}
+.card h3{margin:0;font-size:14px;font-weight:600}
+label,.lab{font-size:13px;font-weight:600;color:var(--muted)}
+input[type=text],select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:0 12px;font:15px var(--font-body);background:var(--surface-2);color:var(--fg);min-width:0}
+input[type=range]{width:100%;accent-color:var(--accent);min-height:28px}
+.btn{min-height:44px;border:0;border-radius:999px;padding:0 18px;font:600 15px var(--font-body);cursor:pointer;background:var(--accent);color:var(--accent-fg)}
+.btn.small{white-space:nowrap}
+.btn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}
+.btn.small{min-height:36px;padding:0 12px;font-size:13px}
+.btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row.split{justify-content:space-between}
+form.say{display:flex;gap:8px}
+form.say input{flex:1}
+form.say .btn{flex:none;white-space:nowrap}
+.note{font-size:13px;color:var(--muted);margin:0}
+.ai{font-size:13px;border-radius:10px;padding:8px 10px;background:var(--surface-2);color:var(--muted);margin:0}
+.chip{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 9px;background:var(--chip);color:var(--chip-fg);white-space:nowrap}
+.chip.gray{background:var(--bar-bg);color:var(--muted)}
+.chip.warn{background:var(--note-bg);color:var(--note-fg)}
+.bars{display:grid;grid-template-columns:auto 1fr auto;gap:5px 10px;align-items:center;font-size:13px}
+.bar{height:8px;border-radius:999px;background:var(--bar-bg);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--bar);border-radius:999px}
+.bar.low i{background:var(--warn)}
+.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:14px;max-height:230px;overflow-y:auto;overflow-wrap:anywhere}
+.list time{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px;display:block}
+.wish{border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:5px;overflow-wrap:anywhere}
+.wish q{color:var(--muted);font-size:13px}
+.log{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto}
+.msg{padding:7px 11px;border-radius:14px;max-width:90%;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+.msg.them{background:var(--them);align-self:flex-start;border-bottom-left-radius:4px}
+.msg.me{background:var(--me);align-self:flex-end;border-bottom-right-radius:4px}
+.msg.sys{background:var(--note-bg);color:var(--note-fg);align-self:stretch;max-width:none;font-size:13px}
+.msg .who{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.slider{display:grid;grid-template-columns:96px 1fr;gap:4px 10px;align-items:center}
+.starters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:600px){.starters{grid-template-columns:minmax(0,1fr)}}
+.starter{border:2px solid var(--line);border-radius:14px;background:var(--surface-2);color:var(--fg);padding:10px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font:14px var(--font-body);text-align:center;min-width:0}
+.starter[aria-pressed="true"]{border-color:var(--accent);background:var(--me)}
+.starter canvas{width:96px;height:120px}
+.starter strong{font-family:var(--font-display);font-size:17px}
+.recap ul,.pub ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px;font-size:14px}
+.pub p,.recap p{margin:0}
+details summary{cursor:pointer;font-weight:600;font-size:14px;min-height:32px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Agent Town</h1>
+      <p class="sub" data-i18n="ui.sub">Prototype 0.2. A small town where every resident decides for itself. You guide one of them, and you never steer.</p>
+    </div>
+    <div class="top">
+      <div class="lang" role="group" aria-label="Language" data-i18n-aria="ui.lang">
+        <button type="button" id="langEn" lang="en" aria-pressed="true">EN</button>
+        <button type="button" id="langZh" lang="zh-CN" aria-pressed="false">中文</button>
+      </div>
+      <div class="clock" id="clock" aria-live="off">Day 1, 6:00 AM</div>
+    </div>
+  </header>
+
+  <section class="card" id="startCard" hidden>
+    <h2 data-i18n="ui.startTitle">Pick your resident</h2>
+    <p class="note" data-i18n="ui.startNote">You get one resident. You can't move it or choose what it does. You guide it with wishes, leanings, whispers and talk, and it may say no. There is nothing to win; drop in whenever you like and see how its life is going.</p>
+    <div class="starters" id="starters"></div>
+    <div>
+      <label for="startName" data-i18n="ui.startName">Name (you can change it)</label>
+      <input type="text" id="startName" maxlength="16" autocomplete="off">
+    </div>
+    <div class="row"><button class="btn" id="beginBtn" data-i18n="ui.begin">Move in</button></div>
+  </section>
+
+  <section class="card recap" id="recapCard" hidden aria-live="polite">
+    <div class="row split"><h2 id="recapTitle" data-i18n="rc.title.away">While you were away</h2><button class="btn ghost small" id="recapClose" data-i18n="ui.close">Close</button></div>
+    <div id="recapBody" class="col" style="gap:8px"></div>
+  </section>
+
+  <div class="game" id="game" hidden>
+    <div class="col">
+      <section class="world" aria-label="Town diorama" data-i18n-aria="ui.worldAria">
+        <canvas id="cv" width="760" height="500" role="img" data-i18n-aria="ui.canvasAria" aria-label="A miniature town: homes along Maple Street, a cafe, a grocery shop, a school, a clinic, a park with a pond and a beach. The view follows your resident."></canvas>
+        <div class="overlay-ui">
+          <span class="where" id="where"></span>
+          <div class="tools">
+            <button id="ringsBtn" aria-pressed="false" title="Show what your resident can see and hear" data-i18n="ui.senses" data-i18n-title="ui.sensesTitle">Senses</button>
+            <button id="zoomOut" aria-label="Zoom out" data-i18n-aria="ui.zoomOut">-</button>
+            <button id="zoomIn" aria-label="Zoom in" data-i18n-aria="ui.zoomIn">+</button>
+          </div>
+        </div>
+      </section>
+      <p class="note" id="ringsNote" data-i18n="ui.ringsNote" hidden>Solid ring: how far your resident sees right now. Dashed ring: how far it hears normal talk. Faint ring: how far it hears a shout. Walls block sight and muffle sound.</p>
+
+      <section class="card pub" id="pubCard" hidden aria-live="polite">
+        <div class="row split"><h2 id="pubName"></h2><button class="btn ghost small" id="pubClose" data-i18n="ui.close">Close</button></div>
+        <div id="pubBody" class="col" style="gap:6px"></div>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="ui.timeTitle">Town time</h2>
+        <div class="row" role="group" aria-label="Demo speed" data-i18n-aria="ui.speed">
+          <span class="lab" data-i18n="ui.speed">Demo speed</span>
+          <button class="btn ghost small" id="sp1" aria-pressed="false">1x</button>
+          <button class="btn ghost small" id="sp10" aria-pressed="true">10x</button>
+          <button class="btn ghost small" id="sp60" aria-pressed="false">60x</button>
+          <button class="btn ghost small" id="skipBtn" data-i18n="ui.skip">Skip ahead 1 game hour</button>
+        </div>
+        <p class="note" data-i18n="ui.speedNote">The real game runs at 1x: one game day takes 5 real hours, so one game minute is 12.5 seconds. The faster speeds are only here so you can test without waiting.</p>
+        <div class="row split">
+          <span><span class="lab" data-i18n="ui.aiLabel">AI thinking</span> <button class="btn ghost small" id="aiToggle" aria-pressed="true">On</button></span>
+          <span class="chip" id="aiCount">AI calls this game hour: 0 of 8</span>
+        </div>
+        <p class="ai" id="aiNote">Checking whether AI is available.</p>
+        <p class="note" data-i18n="ui.aiKeyNote">In the real game your AI key would live on the server, encrypted. In this prototype the AI is this page's built-in Claude connection. Each AI thought uses your Claude usage, so calls are kept rare: only at important moments, never more than the cap above, and at most 6 per real minute.</p>
+        <p class="note" data-i18n="ui.colorNote">Residents with a working AI connection show in color. Residents on the routine brain alone show in black and white.</p>
+        <div class="row"><button class="btn ghost small" id="resetBtn" data-i18n="ui.reset">Start over with a new resident</button></div>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="ui.feedTitle">Live feed</h2>
+        <p class="note" data-i18n="ui.feedNote">Only what your resident did, saw, heard or was told.</p>
+        <ul class="list" id="feed"></ul>
+      </section>
+    </div>
+
+    <aside class="col" aria-label="Owner panel" data-i18n-aria="ui.ownerAria">
+      <section class="card">
+        <div class="row split"><h2 id="meName" data-i18n="ui.meTitle">Your resident</h2><span class="chip" id="meBrain"></span></div>
+        <p class="note" id="meDoing"></p>
+        <p class="note" id="meBrainWhy"></p>
+        <div class="bars" id="bars"></div>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="ui.wishTitle">Wishes</h2>
+        <p class="note" data-i18n="ui.wishNote">Up to 3 wishes. A wish never forces anything: your resident takes it to heart, comes back to it when a chance appears, and may say no.</p>
+        <div id="wishList" class="col" style="gap:8px"></div>
+        <form class="say" id="wishForm">
+          <label for="wishInput" data-i18n="ui.wishLabel" hidden>New wish</label>
+          <input type="text" id="wishInput" maxlength="120" autocomplete="off" placeholder="Make friends with Tom" data-i18n-ph="wish.ph">
+          <button class="btn" type="submit" id="wishAdd" data-i18n="ui.wishAdd">Wish</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="ui.leanTitle">Leanings</h2>
+        <p class="note" data-i18n="ui.leanNote">Gentle pulls on everyday choices. Your resident stays 70% itself; the sliders count for 30%.</p>
+        <div class="slider"><label for="slSocial" data-i18n="sl.social">Social</label><input type="range" id="slSocial" min="0" max="100"></div>
+        <div class="slider"><label for="slThrifty" data-i18n="sl.thrifty">Thrifty</label><input type="range" id="slThrifty" min="0" max="100"></div>
+        <div class="slider"><label for="slAmbitious" data-i18n="sl.ambitious">Ambitious</label><input type="range" id="slAmbitious" min="0" max="100"></div>
+        <div class="slider"><label for="slAdventurous" data-i18n="sl.adventurous">Adventurous</label><input type="range" id="slAdventurous" min="0" max="100"></div>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="ui.whisperTitle">Whisper</h2>
+        <p class="note" data-i18n="ui.whisperNote">A private word to your own resident. It answers in its own voice.</p>
+        <div class="log" id="whisperLog" aria-live="polite"></div>
+        <form class="say" id="whisperForm">
+          <label for="whisperInput" data-i18n="ui.whisperTitle" hidden>Whisper</label>
+          <input type="text" id="whisperInput" maxlength="300" autocomplete="off" placeholder="Whisper something" data-i18n-ph="ui.whisperPh">
+          <button class="btn" type="submit" data-i18n="ui.whisperSend">Whisper</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="ui.talkTitle">Talk to someone nearby</h2>
+        <p class="note" data-i18n="ui.talkNote">You can speak to anyone your resident is close enough to hear. They may ignore you, and others nearby may overhear. At most 6 lines per game hour to each resident.</p>
+        <label for="talkSel" data-i18n="ui.talkWho" hidden>Who to talk to</label>
+        <select id="talkSel"></select>
+        <div class="log" id="talkLog" aria-live="polite"></div>
+        <form class="say" id="talkForm">
+          <label for="talkInput" data-i18n="ui.talkPh" hidden>Say something</label>
+          <input type="text" id="talkInput" maxlength="200" autocomplete="off" placeholder="Say something" data-i18n-ph="ui.talkPh">
+          <button class="btn" type="submit" id="talkSend" data-i18n="ui.talkSend">Say</button>
+        </form>
+        <p class="note" id="talkCount"></p>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="ui.thoughtsTitle">Thoughts</h2>
+        <p class="note" data-i18n="ui.thoughtsNote">Why your resident does what it does. Only its own thoughts, never anyone else's.</p>
+        <ul class="list" id="thoughts"></ul>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="ui.diaryTitle">Diary</h2>
+        <p class="note" data-i18n="ui.diaryNote">Written every night at 10 PM.</p>
+        <ul class="list" id="diary"></ul>
+      </section>
+    </aside>
+  </div>
+</div>

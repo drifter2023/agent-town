@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>You and your resident</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1200px; height: 820px; box-sizing: border-box; padding: 48px 56px; display: flex; flex-direction: column; gap: 22px; background: #F4F1EA; color: #1F2328; font-family: Inter, system-ui, sans-serif;">
+<div style="display: flex; flex-direction: column; gap: 6px;">
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 40px;">You and your resident</h1>
+<p style="margin: 0; font-size: 17px; color: #3B4148;">Each player owns one resident in a shared town. You guide it; you never drive it. (Updated Nov 11: this replaces "you walk around as yourself" on boards 1 to 4.)</p>
+</div>
+<div style="display: flex; gap: 24px; flex-grow: 1;">
+<div style="flex-grow: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-content: start;">
+<div style="background: #FFFFFF; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 8px;">
+<p style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #0F766E;">1 · One resident each</p>
+<p style="margin: 0; font-size: 15px; line-height: 1.5;">Many residents share the town. Every player owns exactly one of them. The rest belong to other players or to the town itself.</p>
+</div>
+<div style="background: #FFFFFF; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 8px;">
+<p style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #0F766E;">2 · Guide, don't control</p>
+<p style="margin: 0; font-size: 15px; line-height: 1.5;">You set goals and leanings: "save up for a bakery", "make a friend", "stay away from the noodle bar". Your resident weighs them against its own needs and personality, and may still say no.</p>
+</div>
+<div style="background: #FFFFFF; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 8px;">
+<p style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #0F766E;">3 · Bring your own AI key</p>
+<p style="margin: 0; font-size: 15px; line-height: 1.5;">You connect your resident to an AI model with your own key. Its thinking runs on your key, so the town costs the game nothing to run. The key is stored encrypted on the server.</p>
+</div>
+<div style="background: #FFFFFF; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 8px;">
+<p style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #0F766E;">4 · Lives on without AI</p>
+<p style="margin: 0; font-size: 15px; line-height: 1.5;">Every resident also has a built-in routine (a state machine): sleep, eat, work, shop, go home, greet friends. When the AI is down or the key runs out, the routine keeps it living.</p>
+</div>
+<div style="grid-column: 1 / -1; background: #FFFFFF; border-radius: 16px; padding: 18px; display: flex; gap: 22px; align-items: center;">
+<div style="display: flex; flex-direction: column; gap: 8px; flex-grow: 1;">
+<p style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #0F766E;">5 · Color means connected</p>
+<p style="margin: 0; font-size: 15px; line-height: 1.5;">Residents with a live AI connection show in full color. Residents running only on their routine turn black and white. One glance tells you who is "awake".</p>
+</div>
+<div style="display: flex; gap: 14px; flex-shrink: 0;">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px;"><div style="width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #FBE0CB 0 40%, #F2836B 41%); border: 2px solid #3B2F45;"></div><span style="font-size: 12px; font-weight: 600;">AI on</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px;"><div style="width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #E2E2E2 0 40%, #8E8E8E 41%); border: 2px solid #3B2F45;"></div><span style="font-size: 12px; font-weight: 600;">Routine only</span></div>
+</div>
+</div>
+</div>
+<div style="width: 340px; background: #1F2328; color: #F4F1EA; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px;">
+<p style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 700;">Decided (Nov 11)</p>
+<div style="display: flex; flex-direction: column; gap: 4px;"><p style="margin: 0; font-size: 14px; font-weight: 600; color: #9FD8CF;">You can talk to other residents</p><p style="margin: 0; font-size: 14px; line-height: 1.5;">Whisper privately to your own resident, and also talk with residents it meets. They answer in their own voice and may ignore you.</p></div>
+<div style="display: flex; flex-direction: column; gap: 4px;"><p style="margin: 0; font-size: 14px; font-weight: 600; color: #9FD8CF;">The key lives on the server</p><p style="margin: 0; font-size: 14px; line-height: 1.5;">Stored encrypted and used only for your resident, so it stays in color while you are away.</p></div>
+<div style="display: flex; flex-direction: column; gap: 4px;"><p style="margin: 0; font-size: 14px; font-weight: 600; color: #9FD8CF;">The view follows your resident</p><p style="margin: 0; font-size: 14px; line-height: 1.5;">By default the camera stays on your own resident.</p></div>
+<div style="display: flex; flex-direction: column; gap: 4px;"><p style="margin: 0; font-size: 14px; font-weight: 600; color: #9FD8CF;">No win condition</p><p style="margin: 0; font-size: 14px; line-height: 1.5;">Drop in whenever you like and see how your resident is doing.</p></div>
+<div style="display: flex; flex-direction: column; gap: 4px;"><p style="margin: 0; font-size: 14px; font-weight: 600; color: #9FD8CF;">Wishes, never orders</p><p style="margin: 0; font-size: 14px; line-height: 1.5;">Give up to 3 wishes plus 4 sliders. Your resident keeps a wish in mind until it is done.</p></div>
+<div style="display: flex; flex-direction: column; gap: 4px;"><p style="margin: 0; font-size: 14px; font-weight: 600; color: #9FD8CF;">A game day is 5 real hours</p><p style="margin: 0; font-size: 14px; line-height: 1.5;">Each visit lands at a different time of day, and opens with a "while you were away" recap.</p></div>
+</div>
+</div>
+</div>
+</x-dc>
+</body>
+</html>

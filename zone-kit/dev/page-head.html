@@ -1,0 +1,61 @@
+<title>Agent Town Zone Kit</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{
+  --bg:#F3F0FA; --surface:#FFFFFF; --surface-2:#F7F5FC; --fg:#2A2433; --muted:#635C70; --line:#DDD6EA;
+  --accent:#6A4FC9; --accent-fg:#FFFFFF; --chip:#ECE6FA; --stage:#E7F3E0;
+  --font-display:'Fredoka','Trebuchet MS',system-ui,sans-serif; --font-body:Inter,system-ui,-apple-system,sans-serif; --font-code:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#17141D; --surface:#221E2A; --surface-2:#1C1923; --fg:#EEEAF5; --muted:#ADA6BB; --line:#3A3446;
+  --accent:#B4A2F2; --accent-fg:#1A1426; --chip:#2F2840; --stage:#2A3326; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#17141D; --surface:#221E2A; --surface-2:#1C1923; --fg:#EEEAF5; --muted:#ADA6BB; --line:#3A3446;
+  --accent:#B4A2F2; --accent-fg:#1A1426; --chip:#2F2840; --stage:#2A3326; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.5;overflow-x:hidden}
+.wrap{max-width:1240px;margin:0 auto;padding-block:24px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:28px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px 24px}
+h1{margin:0;font-family:var(--font-display);font-weight:700;font-size:clamp(28px,6vw,38px);line-height:1.1;text-wrap:balance}
+.lede{margin:6px 0 0;max-width:62ch;color:var(--muted)}
+.toggle{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px;gap:4px}
+.toggle button{min-height:40px;border:0;border-radius:999px;padding:0 16px;font:600 14px var(--font-body);background:transparent;color:var(--fg);cursor:pointer}
+.toggle button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
+button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+a{color:var(--accent)}
+nav{display:flex;flex-wrap:wrap;gap:8px}
+nav a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:999px;background:var(--chip);color:var(--fg);font-size:13px;font-weight:600;text-decoration:none}
+section{display:flex;flex-direction:column;gap:14px;min-width:0;scroll-margin-top:12px}
+.sec-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+h2{margin:0;font-family:var(--font-display);font-weight:600;font-size:24px}
+.count{font-size:13px;font-weight:600;color:var(--muted);background:var(--chip);border-radius:999px;padding:2px 10px}
+.sec-note{margin:0;color:var(--muted);font-size:14px;max-width:70ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+@media (max-width:400px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.piece{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.piece canvas{display:block;width:100%;height:auto;background:var(--stage)}
+.piece figcaption{padding:8px 12px 10px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.piece strong{font-weight:600;font-size:14px}
+.piece code{font-family:var(--font-code);font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Agent Town Zone Kit</h1>
+      <p class="lede">Scenery that makes each part of the town map feel like itself: peaks and a cable lift for the mountains, docks for the lake, a bazaar tent for the desert, a crane for the lots waiting to be built on. Every piece sits on the same diamond grid as the main kit.</p>
+    </div>
+    <div class="toggle" role="group" aria-label="Art style">
+      <button id="stCartoon" type="button" aria-pressed="true">Cartoon</button>
+      <button id="stClean" type="button" aria-pressed="false">Clean</button>
+    </div>
+  </header>
+  <nav id="zoneNav" aria-label="Zones"></nav>
+  <div id="zones" style="display:flex;flex-direction:column;gap:28px"></div>
+</div>
+
+<script>
+(() => {
+'use strict';

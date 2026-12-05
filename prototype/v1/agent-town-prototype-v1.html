@@ -1,0 +1,647 @@
+<title>Agent Town Prototype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: a miniature diorama of two town blocks on a table, chat panel beside it (stacks below on phones). */
+:root{
+  --bg:#ECEAE4; --surface:#FFFFFF; --surface-2:#F5F3EE; --fg:#202421; --muted:#5A615C; --line:#D6D2C8;
+  --accent:#2E6B4E; --accent-fg:#FFFFFF; --me:#DDEFE4; --them:#F1EFEA; --note-bg:#FBEBD8; --note-fg:#7A3E0C;
+  --font-display:'Fredoka','Trebuchet MS',system-ui,sans-serif; --font-body:Inter,system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#171A18; --surface:#222724; --surface-2:#1C201E; --fg:#ECEEEA; --muted:#A7AFA9; --line:#363D39;
+  --accent:#6BC199; --accent-fg:#0E1A14; --me:#24402F; --them:#2B302D; --note-bg:#3A2A18; --note-fg:#F2C995; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#171A18; --surface:#222724; --surface-2:#1C201E; --fg:#ECEEEA; --muted:#A7AFA9; --line:#363D39;
+  --accent:#6BC199; --accent-fg:#0E1A14; --me:#24402F; --them:#2B302D; --note-bg:#3A2A18; --note-fg:#F2C995; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.45}
+.wrap{max-width:1240px;margin:0 auto;padding-block:20px 32px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px}
+h1{margin:0;font-family:var(--font-display);font-weight:600;font-size:30px;letter-spacing:.01em;text-wrap:balance}
+.sub{margin:2px 0 0;color:var(--muted);font-size:14px}
+.clock{font-family:var(--font-display);font-size:18px;font-weight:500;font-variant-numeric:tabular-nums;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px}
+.game{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+@media (max-width:900px){.game{grid-template-columns:minmax(0,1fr)}}
+.world{position:relative;border-radius:18px;overflow:hidden;background:#C9C1B3;min-width:0}
+canvas{display:block;width:100%;height:auto;touch-action:manipulation;cursor:pointer;filter:saturate(1.12) contrast(1.03)}
+.tilt{position:absolute;left:0;right:0;height:20%;pointer-events:none;backdrop-filter:blur(2.6px);-webkit-backdrop-filter:blur(2.6px)}
+.tilt.top{top:0;-webkit-mask-image:linear-gradient(to bottom,#000,transparent);mask-image:linear-gradient(to bottom,#000,transparent)}
+.tilt.bot{bottom:0;-webkit-mask-image:linear-gradient(to top,#000,transparent);mask-image:linear-gradient(to top,#000,transparent)}
+.overlay-ui{position:absolute;left:12px;right:12px;bottom:12px;display:flex;justify-content:space-between;align-items:flex-end;gap:10px;pointer-events:none}
+.overlay-ui > *{pointer-events:auto}
+.where{background:rgba(255,255,255,.88);color:#202421;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
+.pad{display:grid;grid-template-columns:repeat(2,44px);gap:6px;transform:rotate(0deg)}
+.pad button{width:44px;height:44px;border:0;border-radius:12px;background:rgba(255,255,255,.88);color:#202421;display:grid;place-items:center;cursor:pointer}
+.pad button:focus-visible,.btn:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.talk{position:absolute;top:12px;left:50%;transform:translateX(-50%);border:0;border-radius:999px;background:#2E6B4E;color:#fff;font:600 15px var(--font-body);padding:0 20px;min-height:44px;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer}
+.dayover{position:absolute;inset:0;display:grid;place-items:center;background:rgba(20,26,48,.55)}
+.dayover div{background:var(--surface);color:var(--fg);border-radius:16px;padding:20px 24px;display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center;max-width:300px}
+.side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card h2{margin:0;font-family:var(--font-display);font-weight:600;font-size:18px}
+label{font-size:13px;font-weight:600;color:var(--muted)}
+input[type=text]{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:0 12px;font:15px var(--font-body);background:var(--surface-2);color:var(--fg)}
+.btn{min-height:44px;border:0;border-radius:999px;padding:0 18px;font:600 15px var(--font-body);cursor:pointer;background:var(--accent);color:var(--accent-fg)}
+.btn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}
+.btn:disabled{opacity:.5;cursor:default}
+.chat-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chat-head p{margin:0;color:var(--muted);font-size:13px}
+.log{display:flex;flex-direction:column;gap:8px;max-height:340px;overflow-y:auto;padding-right:2px}
+.msg{padding:9px 12px;border-radius:14px;max-width:88%;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.them{background:var(--them);align-self:flex-start;border-bottom-left-radius:4px}
+.msg.me{background:var(--me);align-self:flex-end;border-bottom-right-radius:4px}
+.msg.sys{background:var(--note-bg);color:var(--note-fg);align-self:stretch;max-width:none;font-size:13px}
+.msg .who{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:2px}
+form.say{display:flex;gap:8px}
+form.say input{flex:1;min-width:0}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.feed{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.feed li{display:flex;gap:10px}
+.feed time{color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0;width:64px}
+.note{font-size:13px;color:var(--muted);margin:0}
+.ai{font-size:13px;border-radius:10px;padding:8px 10px;background:var(--surface-2);color:var(--muted)}
+@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Agent Town</h1>
+      <p class="sub">Prototype 0.1 · Maple Street and the market · 2 residents</p>
+    </div>
+    <div class="clock" id="clock" aria-live="polite">Day 1 · 8:00 AM</div>
+  </header>
+
+  <div class="game">
+    <section class="world" aria-label="Town diorama">
+      <canvas id="cv" width="1520" height="1000" role="img" aria-label="A miniature of two town blocks: your home and the café on Maple Street, the market and an empty lot across the road. Mei and Tom walk around."></canvas>
+      <div class="tilt top" aria-hidden="true"></div>
+      <div class="tilt bot" aria-hidden="true"></div>
+      <button class="talk" id="talkBtn" hidden>Talk to Mei</button>
+      <div class="overlay-ui">
+        <span class="where" id="where">You're outside your home</span>
+        <div class="pad" aria-label="Walk">
+          <button id="mvW" aria-label="Walk up-left"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M15 15L5 5M5 12V5h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="mvN" aria-label="Walk up-right"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 15L15 5M8 5h7v7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="mvS" aria-label="Walk down-left"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M15 5L5 15M5 8v7h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="mvE" aria-label="Walk down-right"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 8v7H8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+      </div>
+      <div class="dayover" id="dayover" hidden>
+        <div>
+          <strong id="dayoverText">It's 10 PM. Day 1 is over.</strong>
+          <button class="btn" id="sleepBtn">Sleep until morning</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="card" id="chatCard" hidden>
+        <div class="chat-head">
+          <div><h2 id="chatName">Mei</h2><p id="chatWhere">At the café</p></div>
+          <button class="btn ghost" id="leaveBtn">Say bye</button>
+        </div>
+        <div class="log" id="log" aria-live="polite"></div>
+        <form class="say" id="sayForm">
+          <label for="sayInput" hidden>Say something</label>
+          <input type="text" id="sayInput" autocomplete="off" placeholder="Say something…" maxlength="300">
+          <button class="btn" id="sendBtn" type="submit">Send</button>
+        </form>
+        <div class="row"><button class="btn ghost" id="stopBtn" type="button" hidden>Stop</button></div>
+        <p class="ai" id="aiNote">Checking whether AI chat is available…</p>
+      </div>
+
+      <div class="card" id="youCard">
+        <h2>You</h2>
+        <label for="pname">Your name in town</label>
+        <input type="text" id="pname" maxlength="24" placeholder="New neighbor">
+        <p class="note">Tap the town to walk. Arrow keys or WASD work too. Walk up to someone and press Talk, or E.</p>
+      </div>
+
+      <div class="card">
+        <h2>Around town</h2>
+        <ul class="feed" id="feed"></ul>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+// ---------- world ----------
+const COLS = 12, ROWS = 10, TW = 64, TH = 32;
+const LW = 760, LH = 500, OX = 348, OY = 112, BASE = 26;
+const SOLID = new Set(['B', 't', 'k']);
+let map = [];
+function setRect(x, y, w, h, v) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) map[j][i] = v; }
+function buildMap() {
+  map = Array.from({ length: ROWS }, () => Array(COLS).fill('g'));
+  setRect(0, 3, COLS, 1, 's'); setRect(0, 6, COLS, 1, 's');
+  setRect(0, 4, COLS, 2, 'r');
+  setRect(1, 0, 3, 3, 'B');           // your home
+  setRect(5, 0, 3, 3, 'B');           // café
+  setRect(0, 7, 6, 3, 'p');           // market plaza
+  setRect(7, 7, 4, 3, 'l');           // empty lot
+  map[8][1] = 'k'; map[8][3] = 'k'; map[9][5] = 'k'; // market stalls
+  [[9, 0], [11, 1], [9, 2], [11, 8], [6, 9]].forEach(([x, y]) => map[y][x] = 't');
+}
+buildMap();
+const walkable = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS && !SOLID.has(map[y][x]);
+const noise = Array.from({ length: ROWS }, (_, y) => Array.from({ length: COLS }, (_, x) => ((x * 73 + y * 151) % 7) / 7));
+
+const PLACES = [
+  { id: 'home', name: 'your home', at: 'outside your home', x: 0, y: 0, w: 4, h: 4 },
+  { id: 'cafe', name: 'the café', at: 'at the café', x: 4, y: 0, w: 5, h: 4 },
+  { id: 'corner', name: 'the tree corner', at: 'at the tree corner', x: 9, y: 0, w: 3, h: 4 },
+  { id: 'road', name: 'Maple Street', at: 'on Maple Street', x: 0, y: 4, w: 12, h: 3 },
+  { id: 'market', name: 'the market', at: 'at the market', x: 0, y: 7, w: 6, h: 3 },
+  { id: 'lot', name: 'the empty lot', at: 'at the empty lot', x: 6, y: 7, w: 6, h: 3 },
+];
+const placeAt = (x, y) => PLACES.find(p => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h) || PLACES[3];
+const SPOTS = { home: [2, 3], cafe1: [5, 3], cafe2: [7, 3], market1: [2, 7], market2: [4, 7], lot: [8, 8], bench: [10, 1] };
+
+const RESIDENTS = {
+  mei: {
+    name: 'Mei', body: '#E26D5A', hair: '#3A2420',
+    persona: 'Mei, 29. Warm, ambitious and a bit forgetful. Works mornings at the market to save money. Dream: open a bakery on the empty lot across the road. Good friends with Tom, but she forgot his birthday last week and still feels bad about it.',
+    schedule: [[0, 'cafe2'], [9, 'market2'], [12, 'cafe2'], [14, 'lot'], [18, 'cafe2']],
+    hello: ['Oh, hi! You must be the new neighbor. I\'m Mei.', 'Hey, good to see you again!'],
+    heardHello: 'Oh! You\'re the one Tom mentioned. I\'m Mei.',
+    stub: ['I\'m saving up to open a bakery on that empty lot. Crazy, right?', 'Have you tried the café\'s coffee yet? It\'s the best thing on this street.', 'Sorry, I have to get back to work soon. Talk later?'],
+  },
+  tom: {
+    name: 'Tom', body: '#3E6EA8', hair: '#6B4A2B',
+    persona: 'Tom, 34. Runs the fruit stall at the market. Dry sense of humor, careful with money, loyal once he trusts someone. Still a little hurt that Mei forgot his birthday. Likes to sit under the trees at the corner after work.',
+    schedule: [[0, 'market1'], [10, 'cafe1'], [12, 'market1'], [17, 'bench']],
+    hello: ['Morning. You\'re the new one, right? Tom. I run the fruit stall.', 'Ah, you again. What\'s up?'],
+    heardHello: 'So you\'re the one Mei keeps talking about. Tom.',
+    stub: ['Apples are good this week. Not that anyone asks.', 'Mei wants that empty lot. We\'ll see if she actually saves enough.', 'Anyway. Stall won\'t run itself.'],
+  },
+};
+
+// ---------- state ----------
+const S = {
+  day: 1, minutes: 8 * 60, name: '',
+  player: { x: 2, y: 3, fx: 2, fy: 3, path: [], speed: 4 },
+  res: {},
+  feed: [],
+};
+for (const id in RESIDENTS) {
+  const sp = SPOTS[RESIDENTS[id].schedule[0][1]];
+  S.res[id] = { x: sp[0], y: sp[1], fx: sp[0], fy: sp[1], path: [], speed: 2, memory: [], heard: [], talks: 0, lastPlace: null };
+}
+const KEY = 'agent-town-proto-v1';
+function snapshot() {
+  const res = {};
+  for (const id in S.res) { const r = S.res[id]; res[id] = { x: r.x, y: r.y, memory: r.memory, heard: r.heard, talks: r.talks, lastPlace: r.lastPlace }; }
+  return { v: 1, day: S.day, minutes: S.minutes, name: S.name, player: { x: S.player.x, y: S.player.y }, res, feed: S.feed.slice(0, 30) };
+}
+function restore(d) {
+  if (!d || d.v !== 1) return;
+  S.day = d.day || 1; S.minutes = d.minutes || 480; S.name = d.name || '';
+  if (d.player && walkable(d.player.x, d.player.y)) Object.assign(S.player, { x: d.player.x, y: d.player.y, fx: d.player.x, fy: d.player.y });
+  for (const id in S.res) {
+    const r = d.res && d.res[id]; if (!r) continue;
+    const t = S.res[id];
+    if (walkable(r.x, r.y)) Object.assign(t, { x: r.x, y: r.y, fx: r.x, fy: r.y });
+    t.memory = Array.isArray(r.memory) ? r.memory.slice(-6) : [];
+    t.heard = Array.isArray(r.heard) ? r.heard.slice(-6) : [];
+    t.talks = r.talks || 0; t.lastPlace = r.lastPlace || null;
+  }
+  if (Array.isArray(d.feed)) S.feed = d.feed.slice(0, 30);
+}
+let saveTimer = 0;
+function save() { try { localStorage.setItem(KEY, JSON.stringify(snapshot())); } catch (e) {} }
+
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const pad2 = n => String(n).padStart(2, '0');
+function fmtTime(m) { const h = Math.floor(m / 60), mm = Math.floor(m % 60); const hh = ((h + 11) % 12) + 1; return `${hh}:${pad2(mm)} ${h < 12 ? 'AM' : 'PM'}`; }
+const playerName = () => S.name.trim() || 'the new neighbor';
+function addFeed(text) { S.feed.unshift({ t: `${fmtTime(S.minutes)}`, d: S.day, text }); S.feed = S.feed.slice(0, 30); renderFeed(); save(); }
+function renderFeed() {
+  const ul = $('feed'); ul.textContent = '';
+  const items = S.feed.slice(0, 7);
+  if (!items.length) { const li = document.createElement('li'); li.textContent = 'Quiet so far. Go say hi to someone.'; ul.append(li); return; }
+  for (const it of items) {
+    const li = document.createElement('li'); const tm = document.createElement('time'); tm.textContent = it.t;
+    const sp = document.createElement('span'); sp.textContent = it.text; li.append(tm, sp); ul.append(li);
+  }
+}
+
+function bfs(sx, sy, isGoal) {
+  const key = (x, y) => y * COLS + x; const prev = new Map(); const q = [[sx, sy]]; prev.set(key(sx, sy), null);
+  while (q.length) {
+    const [x, y] = q.shift();
+    if (isGoal(x, y) && !(x === sx && y === sy)) {
+      const path = []; let k = key(x, y);
+      while (k !== key(sx, sy)) { path.unshift([k % COLS, Math.floor(k / COLS)]); k = prev.get(k); }
+      return path;
+    }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (walkable(nx, ny) && !prev.has(key(nx, ny))) { prev.set(key(nx, ny), key(x, y)); q.push([nx, ny]); }
+    }
+  }
+  return null;
+}
+function stepEntity(e, dt) {
+  if (!e.path.length) return false;
+  const [tx, ty] = e.path[0]; const dx = tx - e.fx, dy = ty - e.fy; const d = Math.hypot(dx, dy); const s = e.speed * dt;
+  if (d <= s) { e.fx = tx; e.fy = ty; e.x = tx; e.y = ty; e.path.shift(); return !e.path.length; }
+  e.fx += dx / d * s; e.fy += dy / d * s; return false;
+}
+
+// ---------- AI ----------
+let sample = null, aiState = 'checking';
+(async () => {
+  try { sample = (window.claude && window.claude.use) ? await window.claude.use('sample') : null; } catch (e) { sample = null; }
+  aiState = sample ? 'ready' : 'off'; renderAiNote();
+})();
+function renderAiNote() {
+  const n = $('aiNote');
+  if (aiState === 'ready') n.textContent = 'Residents answer with real AI. Each reply uses your Claude usage; the first one asks your permission.';
+  else if (aiState === 'off') n.textContent = 'AI chat isn\'t available in this view, so residents reply with placeholder lines.';
+  else n.textContent = 'Checking whether AI chat is available…';
+}
+function rulesFor(id) {
+  const R = RESIDENTS[id], r = S.res[id];
+  const place = placeAt(r.x, r.y);
+  const mem = r.memory.length ? r.memory.map(m => `"${m}"`).join('; ') : 'nothing yet';
+  const heard = r.heard.length ? r.heard.map(h => `${h.from} said they told them "${h.text}"`).join('; ') : 'nothing yet';
+  return `You are ${R.name}, a resident of Agent Town, a small town in a life-sim game. Stay in character the whole time.
+About you: ${R.persona}
+Right now: Day ${S.day}, ${fmtTime(S.minutes)}, you are ${place.at}.
+You are talking with ${playerName()}, who moved into town this week and lives in the house on Maple Street. You have talked with them ${r.talks} time(s) before.
+Things they told you before: ${mem}.
+What you heard about them from others: ${heard}.
+How to reply: talk like a real neighbor, in casual spoken English. One to three short sentences. No narration, no stage directions, no lists, no emoji. You have your own plans today and you can say no. Never say you are an AI or a game character. If they ask about something you wouldn't know, say so.`;
+}
+
+// ---------- chat ----------
+const chat = { with: null, turns: [], ctl: null, busy: false, saidSomething: false };
+function openChat(id) {
+  if (chat.with) closeChat();
+  const R = RESIDENTS[id], r = S.res[id];
+  chat.with = id; chat.saidSomething = false; r.path = []; r.talking = true;
+  const otherHeard = r.talks === 0 && r.heard.length;
+  const hi = otherHeard ? R.heardHello : R.hello[r.talks === 0 ? 0 : 1];
+  chat.turns = [{ role: 'assistant', content: hi }];
+  $('chatName').textContent = R.name;
+  $('chatWhere').textContent = cap(placeAt(r.x, r.y).at) + ' · ' + fmtTime(S.minutes);
+  $('log').textContent = ''; addMsg('them', hi, R.name);
+  $('chatCard').hidden = false; renderAiNote();
+  $('sayInput').value = ''; setTimeout(() => $('sayInput').focus({ preventScroll: true }), 0);
+  if (window.matchMedia('(max-width: 900px)').matches) $('chatCard').scrollIntoView({ block: 'nearest' });
+}
+function closeChat() {
+  if (!chat.with) return;
+  const id = chat.with, R = RESIDENTS[id], r = S.res[id];
+  if (chat.ctl) chat.ctl.abort();
+  r.talking = false;
+  if (chat.saidSomething) { r.talks++; addFeed(`You talked with ${R.name} ${placeAt(r.x, r.y).at.replace(/^outside /, 'outside ')}.`); }
+  chat.with = null; chat.turns = []; $('chatCard').hidden = true; save();
+}
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+function addMsg(kind, text, who) {
+  const d = document.createElement('div'); d.className = 'msg ' + kind;
+  if (who) { const w = document.createElement('span'); w.className = 'who'; w.textContent = who; d.append(w); }
+  const t = document.createElement('span'); t.textContent = text; d.append(t);
+  $('log').append(d); $('log').scrollTop = $('log').scrollHeight; return t;
+}
+function setBusy(b) { chat.busy = b; $('sendBtn').disabled = b; $('stopBtn').hidden = !b; }
+function remember(id, text) { const r = S.res[id]; r.memory.push(text.slice(0, 140)); r.memory = r.memory.slice(-6); }
+async function send(text) {
+  const id = chat.with; if (!id || chat.busy) return;
+  const R = RESIDENTS[id];
+  chat.turns.push({ role: 'user', content: text }); chat.saidSomething = true; remember(id, text);
+  addMsg('me', text, 'You');
+  const out = addMsg('them', 'Thinking…', R.name);
+  setBusy(true);
+  if (aiState !== 'ready') {
+    await new Promise(r => setTimeout(r, 450));
+    const line = R.stub[(chat.turns.length / 2 | 0) % R.stub.length];
+    out.textContent = line; chat.turns.push({ role: 'assistant', content: line }); setBusy(false); return;
+  }
+  const ctl = new AbortController(); chat.ctl = ctl;
+  const input = [{ role: 'user', content: rulesFor(id) }, ...chat.turns.slice(-12)];
+  try {
+    const res = await sample(input, { modelTier: 'quick', cache: false, signal: ctl.signal, onText: ({ text }) => { out.textContent = text; } });
+    const reply = res.text.trim(); out.textContent = reply; chat.turns.push({ role: 'assistant', content: reply });
+  } catch (e) {
+    const code = e && e.code;
+    if (e && e.text) { out.textContent = e.text; chat.turns.push({ role: 'assistant', content: e.text }); }
+    else out.parentElement.remove();
+    if (['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed'].includes(code)) {
+      aiState = 'off'; renderAiNote(); addMsg('sys', 'AI chat is off for this view, so replies will be placeholder lines from now on.');
+    } else if (code === 'rate_limited') addMsg('sys', 'You\'ve hit the AI limit for now. Try again in a little while.');
+    else if (code === 'refused') addMsg('sys', 'That line didn\'t go through. Try saying it another way.');
+    else if (code === 'session_expired') addMsg('sys', 'Your Claude sign-in expired. Sign in again, then send it again.');
+    else if (code !== 'cancelled') addMsg('sys', 'The connection dropped. Send it again.');
+  } finally { if (chat.ctl === ctl) chat.ctl = null; setBusy(false); }
+}
+$('sayForm').addEventListener('submit', e => { e.preventDefault(); const v = $('sayInput').value.trim(); if (!v) return; $('sayInput').value = ''; send(v); });
+$('stopBtn').addEventListener('click', () => chat.ctl && chat.ctl.abort());
+$('leaveBtn').addEventListener('click', closeChat);
+
+// ---------- input ----------
+const held = new Set();
+const DIRS = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
+const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left' };
+const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && chat.with) { closeChat(); return; }
+  if (typing()) return;
+  const d = KEYMAP[e.code];
+  if (d) { held.add(d); S.player.path = S.player.path.slice(0, 1); e.preventDefault(); }
+  if ((e.code === 'KeyE' || e.key === 'Enter') && nearest) { e.preventDefault(); openChat(nearest); }
+});
+window.addEventListener('keyup', e => { const d = KEYMAP[e.code]; if (d) held.delete(d); });
+window.addEventListener('blur', () => held.clear());
+function bindPad(id, dir) {
+  const b = $(id);
+  b.addEventListener('pointerdown', e => { e.preventDefault(); held.add(dir); S.player.path = S.player.path.slice(0, 1); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => b.addEventListener(t, () => held.delete(dir)));
+  b.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tryStep(dir); } });
+}
+bindPad('mvN', 'up'); bindPad('mvE', 'right'); bindPad('mvS', 'down'); bindPad('mvW', 'left');
+function tryStep(dir) { const p = S.player; if (p.path.length) return; const [dx, dy] = DIRS[dir]; if (walkable(p.x + dx, p.y + dy)) p.path = [[p.x + dx, p.y + dy]]; }
+
+let pendingTalk = null;
+$('cv').addEventListener('click', e => {
+  if (dayOver) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const sx = (e.clientX - rect.left) * LW / rect.width, sy = (e.clientY - rect.top) * LH / rect.height;
+  // a resident?
+  for (const id in S.res) {
+    const r = S.res[id]; const [px, py] = proj(r.fx + .5, r.fy + .5);
+    if (Math.hypot(sx - px, sy - (py - 16)) < 20) { walkToResident(id); return; }
+  }
+  const a = (sx - OX) / (TW / 2), b = (sy - OY) / (TH / 2);
+  const tx = Math.floor((a + b) / 2), ty = Math.floor((b - a) / 2);
+  if (!walkable(tx, ty)) return;
+  pendingTalk = null;
+  const p = S.player; const from = p.path.length ? p.path[0] : [p.x, p.y];
+  const path = (from[0] === tx && from[1] === ty) ? [] : bfs(from[0], from[1], (x, y) => x === tx && y === ty);
+  if (path) p.path = (p.path.length ? [p.path[0]] : []).concat(path);
+});
+function walkToResident(id) {
+  const r = S.res[id], p = S.player;
+  if (Math.abs(r.x - p.x) + Math.abs(r.y - p.y) <= 1 && !p.path.length) { openChat(id); return; }
+  const from = p.path.length ? p.path[0] : [p.x, p.y];
+  const path = bfs(from[0], from[1], (x, y) => Math.abs(x - r.x) + Math.abs(y - r.y) === 1);
+  if (path) { p.path = (p.path.length ? [p.path[0]] : []).concat(path); pendingTalk = id; }
+}
+$('talkBtn').addEventListener('click', () => nearest && openChat(nearest));
+$('pname').addEventListener('input', e => { S.name = e.target.value; save(); });
+
+// ---------- simulation ----------
+let nearest = null, dayOver = false, acc = 0;
+function spotFor(id) { const h = S.minutes / 60; let s = RESIDENTS[id].schedule[0][1]; for (const [hr, sp] of RESIDENTS[id].schedule) if (h >= hr) s = sp; return SPOTS[s]; }
+function update(dt) {
+  const p = S.player;
+  if (!dayOver) {
+    if (!chat.with) {
+      acc += dt; while (acc >= 0.5) { acc -= 0.5; S.minutes += 1; }
+      if (S.minutes >= 22 * 60) { S.minutes = 22 * 60; endDay(); }
+    }
+    if (!p.path.length) { for (const d of held) { tryStep(d); break; } }
+    if (stepEntity(p, dt) && pendingTalk) { const id = pendingTalk; pendingTalk = null; const r = S.res[id]; if (Math.abs(r.x - p.x) + Math.abs(r.y - p.y) <= 1) openChat(id); }
+    for (const id in S.res) {
+      const r = S.res[id]; if (r.talking) continue;
+      const [sx, sy] = spotFor(id);
+      if (!r.path.length && (r.x !== sx || r.y !== sy)) { const path = bfs(r.x, r.y, (x, y) => x === sx && y === sy); if (path) r.path = path; }
+      if (stepEntity(r, dt)) {
+        const pl = placeAt(r.x, r.y);
+        if (r.lastPlace !== pl.id) { r.lastPlace = pl.id; addFeed(`${RESIDENTS[id].name} went to ${pl.name}.`); }
+      }
+    }
+    gossip();
+  }
+  // proximity
+  nearest = null;
+  if (!chat.with && !p.path.length) {
+    for (const id in S.res) { const r = S.res[id]; if (!r.path.length && Math.abs(r.x - p.x) + Math.abs(r.y - p.y) <= 1) { nearest = id; break; } }
+  }
+  const tb = $('talkBtn');
+  if (nearest) { tb.hidden = false; tb.textContent = `Talk to ${RESIDENTS[nearest].name}`; } else tb.hidden = true;
+  $('where').textContent = cap(placeAt(p.x, p.y).at === 'outside your home' ? 'You\'re outside your home' : 'You\'re ' + placeAt(p.x, p.y).at);
+  $('clock').textContent = `Day ${S.day} · ${fmtTime(S.minutes)}`;
+  saveTimer += dt; if (saveTimer > 4) { saveTimer = 0; save(); }
+}
+function gossip() {
+  const m = S.res.mei, t = S.res.tom;
+  if (m.talking || t.talking || m.path.length || t.path.length) return;
+  if (Math.abs(m.x - t.x) + Math.abs(m.y - t.y) > 3) return;
+  let shared = false;
+  const pass = (from, to, fromName) => {
+    for (const line of from.memory) if (!to.heard.some(h => h.text === line)) { to.heard.push({ from: fromName, text: line }); to.heard = to.heard.slice(-6); shared = fromName; }
+  };
+  pass(m, t, 'Mei'); const a = shared; shared = false; pass(t, m, 'Tom'); const b = shared;
+  if (a) addFeed('Mei and Tom are chatting. Tom heard what you told Mei.');
+  if (b) addFeed('Tom and Mei are chatting. Mei heard what you told Tom.');
+}
+function endDay() {
+  dayOver = true; if (chat.with) closeChat();
+  $('dayoverText').textContent = `It's 10 PM. Day ${S.day} is over.`; $('dayover').hidden = false;
+}
+$('sleepBtn').addEventListener('click', () => {
+  S.day += 1; S.minutes = 7 * 60; Object.assign(S.player, { x: 2, y: 3, fx: 2, fy: 3, path: [] });
+  for (const id in S.res) { const r = S.res[id]; const sp = SPOTS[RESIDENTS[id].schedule[0][1]]; Object.assign(r, { x: sp[0], y: sp[1], fx: sp[0], fy: sp[1], path: [] }); }
+  dayOver = false; $('dayover').hidden = true; addFeed(`Day ${S.day} begins.`); save();
+});
+
+// ---------- drawing ----------
+const cv = $('cv'), ctx = cv.getContext('2d');
+const DPR = cv.width / LW;
+function proj(x, y) { return [OX + (x - y) * TW / 2, OY + (x + y) * TH / 2]; }
+function poly(pts, fill, stroke) { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); } }
+const up = ([x, y], h) => [x, y - h];
+function shade(hex, f) { const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255; r = Math.round(Math.min(255, r * f)); g = Math.round(Math.min(255, g * f)); b = Math.round(Math.min(255, b * f)); return `rgb(${r},${g},${b})`; }
+
+const GROUND = { g: '#86B862', s: '#DCD5C6', r: '#5D6266', p: '#E4CB9C', l: '#B98E5D', B: '#86B862', t: '#86B862', k: '#E4CB9C' };
+function drawGround() {
+  // table
+  const tg = ctx.createRadialGradient(LW / 2, LH * 0.45, 60, LW / 2, LH * 0.5, LW * 0.75);
+  tg.addColorStop(0, '#D8D0C2'); tg.addColorStop(1, '#ADA494');
+  ctx.fillStyle = tg; ctx.fillRect(0, 0, LW, LH);
+  // plinth sides
+  const a = proj(0, ROWS), b = proj(COLS, ROWS), c = proj(COLS, 0);
+  ctx.save(); ctx.filter = 'blur(10px)'; poly([[a[0] + 6, a[1] + BASE + 8], [b[0] + 6, b[1] + BASE + 12], [c[0] + 10, c[1] + BASE + 8], [b[0], b[1]]], 'rgba(40,30,20,.35)'); ctx.restore();
+  poly([a, b, up(b, -BASE), up(a, -BASE)], '#8E6040');
+  poly([b, c, up(c, -BASE), up(b, -BASE)], '#6E4A30');
+  // wood grain
+  ctx.strokeStyle = 'rgba(0,0,0,.08)'; ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(a[0], a[1] + i * 6.5); ctx.lineTo(b[0], b[1] + i * 6.5); ctx.stroke(); ctx.beginPath(); ctx.moveTo(b[0], b[1] + i * 6.5); ctx.lineTo(c[0], c[1] + i * 6.5); ctx.stroke(); }
+  // brass name plate on the front side
+  ctx.save(); const m = proj(COLS * 0.32, ROWS); ctx.translate(m[0], m[1] + 7); ctx.transform(1, -0.5, 0, 1, 0, 0);
+  ctx.fillStyle = '#C9A55A'; ctx.fillRect(-58, 0, 116, 13); ctx.fillStyle = '#4A3516'; ctx.font = '600 8.5px Fredoka, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('AGENT TOWN · MAPLE ST.', 0, 9.5); ctx.restore();
+  // tiles
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const t = map[y][x]; let col = GROUND[t];
+    if (t === 'g' || t === 'B' || t === 't') col = shade('#86B862', 0.95 + noise[y][x] * 0.1);
+    if (t === 'p' || t === 'k') col = shade('#E4CB9C', 0.97 + noise[y][x] * 0.06);
+    poly([proj(x, y), proj(x + 1, y), proj(x + 1, y + 1), proj(x, y + 1)], col);
+    if (t === 's' || t === 'p' || t === 'k') poly([proj(x, y), proj(x + 1, y), proj(x + 1, y + 1), proj(x, y + 1)], null, 'rgba(0,0,0,.07)');
+  }
+  // road center dashes
+  ctx.strokeStyle = '#F2E7B8'; ctx.lineWidth = 2; ctx.setLineDash([10, 10]);
+  ctx.beginPath(); const r0 = proj(0, 5), r1 = proj(COLS, 5); ctx.moveTo(r0[0], r0[1]); ctx.lineTo(r1[0], r1[1]); ctx.stroke(); ctx.setLineDash([]);
+  // curbs
+  ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 1.5;
+  [4, 6].forEach(yy => { const q0 = proj(0, yy), q1 = proj(COLS, yy); ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1]); ctx.stroke(); });
+  // empty lot outline
+  ctx.strokeStyle = '#F6EBD3'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 5]);
+  poly([proj(7.1, 7.1), proj(10.9, 7.1), proj(10.9, 9.9), proj(7.1, 9.9)], null); ctx.strokeStyle = '#F6EBD3'; ctx.stroke(); ctx.setLineDash([]);
+}
+
+function box(x, y, w, h, H, wall, top) {
+  const A = proj(x, y + h), B = proj(x + w, y + h), C = proj(x + w, y), D = proj(x, y);
+  poly([A, B, up(B, H), up(A, H)], wall);
+  poly([B, C, up(C, H), up(B, H)], shade(wall, 0.82));
+  if (top) poly([up(D, H), up(C, H), up(B, H), up(A, H)], top);
+  return { L: (u, v) => { const p = proj(x + u * w, y + h); return [p[0], p[1] - v * H]; }, R: (u, v) => { const p = proj(x + w, y + u * h); return [p[0], p[1] - v * H]; } };
+}
+const quad = (f, u0, u1, v0, v1, col) => poly([f(u0, v0), f(u1, v0), f(u1, v1), f(u0, v1)], col);
+function windows(f, us, v0, v1, lit) { us.forEach(u => quad(f, u, u + 0.16, v0, v1, lit ? '#FFE3A1' : '#9CC3D6')); }
+
+function night() { const m = S.minutes; if (m < 17 * 60) return 0; return Math.min(1, (m - 17 * 60) / 240); }
+
+function drawHome() {
+  const x = 1, y = 0, w = 3, h = 3, H = 46, n = night() > 0.4;
+  const f = box(x, y, w, h, H, '#F2E2C0');
+  windows(f.L, [0.12, 0.72], 0.45, 0.8, n); quad(f.L, 0.42, 0.58, 0, 0.62, '#7C4B2D'); quad(f.L, 0.535, 0.555, 0.28, 0.33, '#E8C46A');
+  windows(f.R, [0.2, 0.6], 0.45, 0.8, n);
+  // pitched roof, ridge along x
+  const R = 24, ry = y + h / 2;
+  const e = (px, py, hh) => up(proj(px, py), hh);
+  poly([e(x - .1, y - .1, H), e(x + w + .1, y - .1, H), e(x + w + .1, ry, H + R), e(x - .1, ry, H + R)], '#A9432F');
+  poly([e(x + w, y, H), e(x + w, y + h, H), e(x + w, ry, H + R)], '#E6D2AC');
+  poly([e(x - .1, y + h + .1, H), e(x + w + .1, y + h + .1, H), e(x + w + .1, ry, H + R), e(x - .1, ry, H + R)], '#C8553D');
+  // chimney
+  const cb = e(x + 2.3, y + 0.9, H + 10); ctx.fillStyle = '#8D5A44'; ctx.fillRect(cb[0] - 4, cb[1] - 14, 8, 16);
+  label('Your home', proj(x + w / 2, y + h + .2), H + R + 18);
+}
+function drawCafe() {
+  const x = 5, y = 0, w = 3, h = 3, H = 54, n = night() > 0.4;
+  const f = box(x, y, w, h, H, '#FBF4E6', '#D9CFBD');
+  // parapet
+  const A = proj(x, y + h), B = proj(x + w, y + h), C = proj(x + w, y);
+  poly([up(A, H), up(B, H), up(B, H + 5), up(A, H + 5)], '#2E6B4E'); poly([up(B, H), up(C, H), up(C, H + 5), up(B, H + 5)], '#245640');
+  // big window and door
+  quad(f.L, 0.08, 0.5, 0.12, 0.6, n ? '#FFD98A' : '#A8CDDC'); quad(f.L, 0.62, 0.82, 0, 0.6, '#2E6B4E');
+  windows(f.R, [0.25, 0.6], 0.3, 0.6, n);
+  // striped awning
+  for (let i = 0; i < 6; i++) { const u0 = 0.04 + i * 0.15, u1 = u0 + 0.15; const p = [f.L(u0, .74), f.L(u1, .74), f.L(u1, .62), f.L(u0, .62)].map(([a, b], k) => k > 1 ? [a - 3, b + 7] : [a, b]); poly(p, i % 2 ? '#FFFFFF' : '#2E6B4E'); }
+  // sign
+  quad(f.L, 0.2, 0.8, 0.8, 0.96, '#2E6B4E');
+  ctx.save(); const s = f.L(0.5, 0.835); ctx.translate(s[0], s[1]); ctx.transform(1, 0.5, 0, 1, 0, 0); ctx.fillStyle = '#FFF'; ctx.font = '600 9px Fredoka, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('CAFÉ', 0, 0); ctx.restore();
+  // little tables
+  [[4.4, 3.25], [8.6, 3.3]].forEach(([tx, ty]) => { const p = proj(tx, ty); ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.ellipse(p[0], p[1] + 2, 8, 4, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#5B4636'; ctx.fillRect(p[0] - 1, p[1] - 10, 2, 11); ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.ellipse(p[0], p[1] - 10, 7, 3.5, 0, 0, 7); ctx.fill(); });
+  label('Café', proj(x + w / 2, y + h + .2), H + 24);
+}
+const STALLS = { '1,8': '#D9534F', '3,8': '#F0AD4E', '5,9': '#5B9BD5' };
+function drawStall(x, y) {
+  const col = STALLS[`${x},${y}`];
+  const f = box(x + .1, y + .1, .8, .8, 14, '#9C6B43', '#B88457');
+  // produce
+  for (let i = 0; i < 5; i++) { const p = up(proj(x + .3 + (i % 3) * .2, y + .35 + (i > 2 ? .25 : 0)), 16); ctx.fillStyle = i % 2 ? col : shade(col, 1.25); ctx.beginPath(); ctx.arc(p[0], p[1], 2.6, 0, 7); ctx.fill(); }
+  // poles + canopy
+  [[x + .12, y + .88], [x + .88, y + .88], [x + .88, y + .12]].forEach(([px, py]) => { const p = proj(px, py); ctx.fillStyle = '#6B4A30'; ctx.fillRect(p[0] - 1, p[1] - 34, 2, 34); });
+  const cH = 34, c = (px, py) => up(proj(px, py), cH);
+  poly([c(x, y), c(x + 1, y), c(x + 1, y + 1), c(x, y + 1)], col);
+  for (let i = 1; i < 4; i += 2) poly([c(x + i / 4, y), c(x + (i + 1) / 4, y), c(x + (i + 1) / 4, y + 1), c(x + i / 4, y + 1)], '#FFFFFF');
+  poly([c(x, y + 1), c(x + 1, y + 1), up(proj(x + 1, y + 1), cH - 6), up(proj(x, y + 1), cH - 6)], shade(col, .85));
+}
+function drawTree(x, y) {
+  const p = proj(x + .5, y + .5);
+  ctx.fillStyle = 'rgba(30,50,20,.28)'; ctx.beginPath(); ctx.ellipse(p[0] + 4, p[1] + 2, 16, 7, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#6E4A2E'; ctx.fillRect(p[0] - 2.5, p[1] - 22, 5, 22);
+  ctx.fillStyle = '#3F7D3A'; ctx.beginPath(); ctx.arc(p[0], p[1] - 34, 17, 0, 7); ctx.fill();
+  ctx.fillStyle = '#58A04C'; ctx.beginPath(); ctx.arc(p[0] - 4, p[1] - 39, 11, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.arc(p[0] - 7, p[1] - 43, 4, 0, 7); ctx.fill();
+}
+const LAMPS = [[0.15, 3.85], [4.5, 3.85], [8.8, 3.85], [2.5, 6.15], [6.5, 6.15], [11.5, 6.15]];
+function drawLamp(x, y) { const p = proj(x, y); ctx.fillStyle = '#2C3330'; ctx.fillRect(p[0] - 1, p[1] - 30, 2, 30); ctx.fillStyle = night() > .3 ? '#FFE7A3' : '#E9E4D6'; ctx.beginPath(); ctx.arc(p[0], p[1] - 31, 3.4, 0, 7); ctx.fill(); }
+function drawSign() {
+  const p = proj(10.5, 7.4); ctx.fillStyle = '#6B4A30'; ctx.fillRect(p[0] - 1, p[1] - 26, 2, 26);
+  ctx.save(); ctx.translate(p[0], p[1] - 30); ctx.transform(1, 0.5, 0, 1, 0, 0); ctx.fillStyle = '#FFFFFF'; ctx.fillRect(-16, -8, 32, 13); ctx.fillStyle = '#B23A2B'; ctx.font = '700 7px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('FOR SALE', 0, 1); ctx.restore();
+}
+function drawPerson(e, body, hair, isPlayer, t) {
+  const bob = e.path.length ? Math.sin(t / 90) * 1.3 : 0;
+  const p = proj(e.fx + .5, e.fy + .5);
+  ctx.fillStyle = 'rgba(20,20,20,.28)'; ctx.beginPath(); ctx.ellipse(p[0], p[1], 8, 4, 0, 0, 7); ctx.fill();
+  if (isPlayer) { ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(p[0], p[1], 11, 5.5, 0, 0, 7); ctx.stroke(); }
+  // legs
+  ctx.fillStyle = '#3A3F44'; ctx.fillRect(p[0] - 3.5, p[1] - 8 + bob, 3, 8 - bob); ctx.fillRect(p[0] + .5, p[1] - 8 - bob, 3, 8 + bob);
+  // body
+  ctx.fillStyle = body; roundRect(p[0] - 6, p[1] - 21, 12, 14, 5); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.18)'; roundRect(p[0] - 5, p[1] - 20, 4, 9, 2); ctx.fill();
+  // head
+  ctx.fillStyle = '#F2C9A5'; ctx.beginPath(); ctx.arc(p[0], p[1] - 26, 6, 0, 7); ctx.fill();
+  ctx.fillStyle = hair; ctx.beginPath(); ctx.arc(p[0], p[1] - 27.5, 6.2, Math.PI, 0); ctx.fill();
+  return p;
+}
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+const labels = [];
+function label(text, at, h, kind) { labels.push({ text, x: at[0], y: at[1] - h, kind }); }
+function drawLabels() {
+  for (const l of labels) {
+    ctx.font = l.kind === 'name' ? '600 10.5px Inter, sans-serif' : '600 11px Fredoka, sans-serif';
+    const w = ctx.measureText(l.text).width + 12;
+    ctx.fillStyle = l.kind === 'you' ? '#F2C14E' : l.kind === 'name' ? 'rgba(255,255,255,.92)' : 'rgba(32,36,33,.78)';
+    roundRect(l.x - w / 2, l.y - 9, w, 17, 8.5); ctx.fill();
+    ctx.fillStyle = l.kind === 'place' || !l.kind ? '#FFFFFF' : '#202421'; ctx.textAlign = 'center'; ctx.fillText(l.text, l.x, l.y + 3.5);
+  }
+  labels.length = 0;
+}
+
+function draw(t) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawGround();
+  label('Market', proj(3, 10.2), -6); label('Empty lot', proj(9, 10.2), -6);
+  // depth-sorted objects
+  const objs = [];
+  objs.push({ d: 1 + 2 + 2.9, f: drawHome });
+  objs.push({ d: 7 + 2 + 2.9, f: drawCafe });
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) { if (map[y][x] === 't') objs.push({ d: x + y + 1, f: () => drawTree(x, y) }); if (map[y][x] === 'k') objs.push({ d: x + y + 1, f: () => drawStall(x, y) }); }
+  LAMPS.forEach(([x, y]) => objs.push({ d: x + y, f: () => drawLamp(x, y) }));
+  objs.push({ d: 10.5 + 7.4, f: drawSign });
+  const nameTags = [];
+  for (const id in S.res) { const r = S.res[id], R = RESIDENTS[id]; objs.push({ d: r.fx + r.fy + 1.5, f: () => { const p = drawPerson(r, R.body, R.hair, false, t); nameTags.push([R.name, p, id]); } }); }
+  objs.push({ d: S.player.fx + S.player.fy + 1.55, f: () => { const p = drawPerson(S.player, '#F2C14E', '#2B2B2B', true, t); nameTags.push(['You', p, 'you']); } });
+  objs.sort((a, b) => a.d - b.d).forEach(o => o.f());
+  // evening light
+  const nt = night();
+  if (nt > 0) {
+    ctx.fillStyle = `rgba(28,36,82,${0.42 * nt})`; ctx.fillRect(0, 0, LW, LH);
+    ctx.globalCompositeOperation = 'lighter';
+    LAMPS.forEach(([x, y]) => { const p = proj(x, y); const g = ctx.createRadialGradient(p[0], p[1] - 20, 2, p[0], p[1] - 10, 46); g.addColorStop(0, `rgba(255,214,140,${0.55 * nt})`); g.addColorStop(1, 'rgba(255,214,140,0)'); ctx.fillStyle = g; ctx.fillRect(p[0] - 50, p[1] - 60, 100, 100); });
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  for (const [n, p, id] of nameTags) label(n, p, 42, id === 'you' ? 'you' : 'name');
+  if (nearest) { const r = S.res[nearest]; const p = proj(r.fx + .5, r.fy + .5); ctx.fillStyle = '#FFFFFF'; roundRect(p[0] + 8, p[1] - 62, 22, 14, 7); ctx.fill(); ctx.fillStyle = '#202421'; ctx.font = '700 10px Inter'; ctx.textAlign = 'center'; ctx.fillText('…', p[0] + 19, p[1] - 52); }
+  drawLabels();
+}
+
+// ---------- loop ----------
+let last = performance.now();
+function frame(now) { const dt = Math.min(0.1, (now - last) / 1000); last = now; update(dt); draw(now); requestAnimationFrame(frame); }
+
+function start(data) {
+  let d = data && data.v === 1 ? data : null;
+  if (!d) { try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; } }
+  restore(d);
+  $('pname').value = S.name;
+  if (!S.feed.length) addFeed('You moved into the house on Maple Street.');
+  renderFeed(); renderAiNote();
+  requestAnimationFrame(t => { last = t; frame(t); });
+}
+try { window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(() => snapshot()); } catch (e) {}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+})();
+</script>

@@ -1,0 +1,18 @@
+// runs the whole page script against a fake DOM: start-up, frames, pan, zoom, tap, toggles
+const fs = require('fs'), stub = require('./stubctx.js'); const L = [], els = {}; let rafs = [], now = 0;
+const el = tag => { const e = { tag, children: [], style: {}, attrs: {}, hidden: false, textContent: '', className: '', clientWidth: 184, width: 300, height: 150, classList: { add() {}, remove() {} }, setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.children.push(...c); }, addEventListener(t, f) { L.push([this, t, f]); }, getBoundingClientRect: () => ({ left: 0, top: 0, width: 360, height: 420 }), setPointerCapture() {}, scrollIntoView() {}, closest: () => null }; let c; e.getContext = () => c || (c = stub()); return e; };
+global.window = global; global.addEventListener = () => {}; global.devicePixelRatio = 2; global.performance = { now: () => now }; global.requestAnimationFrame = f => rafs.push(f); global.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+global.getComputedStyle = () => ({ getPropertyValue: () => '' }); global.matchMedia = () => ({ matches: false, addEventListener() {} });
+global.document = { documentElement: el('html'), createElement: el, createTextNode: t => ({ t }), getElementById: id => els[id] || (els[id] = Object.assign(el('div'), { id })), fonts: null };
+new Function(fs.readFileSync(__dirname + '/page-script.js', 'utf8'))();
+const fire = (id, t, e) => L.filter(([x, tt]) => x === els[id] && tt === t).forEach(([, , f]) => f(Object.assign({ target: { closest: () => null }, preventDefault() {}, stopPropagation() {}, pointerId: 1, button: 0, pointerType: 'touch' }, e)));
+const run = n => { for (let i = 0; i < n; i++) { now += 16; const r = rafs; rafs = []; r.forEach(f => f(now)); } };
+run(60); console.log('after start: status "' + els.status.textContent + '" zoom', els.zPct.textContent);
+fire('zIn', 'click'); run(40); fire('zIn', 'click'); fire('zIn', 'click'); run(60); console.log('zoomed', els.zPct.textContent, 'status "' + els.status.textContent + '"');
+fire('stage', 'pointerdown', { clientX: 100, clientY: 100 }); for (let i = 1; i < 30; i++) { fire('stage', 'pointermove', { clientX: 100 + i * 5, clientY: 100 + i * 3 }); run(1); } fire('stage', 'pointerup', { clientX: 245, clientY: 187 }); run(30);
+fire('stage', 'wheel', { clientX: 180, clientY: 200, deltaY: -400, deltaMode: 0 }); run(30);
+fire('stage', 'pointerdown', { clientX: 180, clientY: 210 }); now += 50; fire('stage', 'pointerup', { clientX: 180, clientY: 210, type: 'pointerup' }); run(3); console.log('tap card:', els.card.hidden ? 'hidden' : els.cardKind.textContent + ' / ' + els.cardName.textContent + ' / ' + els.cardMeta.textContent);
+fire('stage', 'pointerdown', { clientX: 100, clientY: 200, pointerId: 1 }); fire('stage', 'pointerdown', { clientX: 200, clientY: 200, pointerId: 2 }); fire('stage', 'pointermove', { clientX: 240, clientY: 200, pointerId: 2 }); fire('stage', 'pointerup', { pointerId: 2, type: 'pointerup' }); fire('stage', 'pointerup', { pointerId: 1, type: 'pointerup' }); run(20); console.log('pinch', els.zPct.textContent);
+['tGrid', 'tLabels', 'stClean', 'stCartoon', 'zFit'].forEach(id => { fire(id, 'click'); run(40); }); fire('mini', 'pointerdown', { clientX: 90, clientY: 40 }); run(5);
+const chip = els.index.children[2].children[1].children[0]; L.find(([x]) => x === chip)[2](); run(60); console.log('index chip ->', els.cardName.textContent, els.zPct.textContent, '| groups', els.index.children.length, 'facts', els.facts.children.map(d => d.children[0].textContent + ' ' + d.children[1].textContent).join('; '));
+console.log('MOCK OK');

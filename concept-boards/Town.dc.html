@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The town</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1200px; height: 820px; box-sizing: border-box; padding: 48px 56px; display: flex; flex-direction: column; gap: 24px; background: #F4F1EA; color: #1F2328; font-family: Inter, system-ui, sans-serif;">
+<div style="display: flex; justify-content: space-between; align-items: flex-end;">
+<div style="display: flex; flex-direction: column; gap: 6px;">
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 40px;">The town, through your eyes</h1>
+<p style="margin: 0; font-size: 17px; color: #3B4148;">8 places, 10 residents, and you. Every place is a reason to bump into someone.</p>
+</div>
+<p style="margin: 0; font-size: 15px; font-weight: 600; color: #3B4148;">Day 3 · 8:40 AM · You're at the café</p>
+</div>
+<div style="display: flex; gap: 24px; flex-grow: 1;">
+<div style="flex-grow: 1; background: #DCE8D2; border-radius: 20px; padding: 24px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 16px;">
+<div style="background: #FFFFFF; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 4px;"><p style="margin: 0; font-weight: 600; font-size: 16px;">Your home</p><p style="margin: 0; font-size: 13px; color: #4B5259;">Sleep, cook, write your diary</p></div>
+<div style="background: #FFFFFF; border: 3px solid #0F766E; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 4px;"><p style="margin: 0; font-weight: 600; font-size: 16px;">Café · you are here</p><p style="margin: 0; font-size: 13px; color: #4B5259;">Mei, Tom and Rosa are here</p></div>
+<div style="background: #FFFFFF; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 4px;"><p style="margin: 0; font-weight: 600; font-size: 16px;">Market</p><p style="margin: 0; font-size: 13px; color: #4B5259;">Your job: morning stall shifts</p></div>
+<div style="background: #FFFFFF; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 4px;"><p style="margin: 0; font-weight: 600; font-size: 16px;">School</p><p style="margin: 0; font-size: 13px; color: #4B5259;">Learn skills: baking, fishing</p></div>
+<div style="grid-column: span 2; background: #B9D4A8; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 4px;"><p style="margin: 0; font-weight: 600; font-size: 16px;">Town square</p><p style="margin: 0; font-size: 13px; color: #33402B;">Harvest festival on Saturday</p></div>
+<div style="background: #FFFFFF; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 4px;"><p style="margin: 0; font-weight: 600; font-size: 16px;">Gym</p><p style="margin: 0; font-size: 13px; color: #4B5259;">Energy and health</p></div>
+<div style="background: #FFFFFF; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 4px;"><p style="margin: 0; font-weight: 600; font-size: 16px;">Library</p><p style="margin: 0; font-size: 13px; color: #4B5259;">Notice board, town news</p></div>
+<div style="grid-column: span 2; background: #BFDBE8; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 4px;"><p style="margin: 0; font-weight: 600; font-size: 16px;">Park and lake</p><p style="margin: 0; font-size: 13px; color: #24414F;">Rosa fishes here at dawn</p></div>
+<div style="grid-column: span 2; border: 2px dashed #6B7A60; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 4px;"><p style="margin: 0; font-weight: 600; font-size: 16px;">Empty lot · for sale</p><p style="margin: 0; font-size: 13px; color: #3E4A36;">Mei wants it for a bakery. So could you.</p></div>
+</div>
+<div style="width: 330px; display: flex; flex-direction: column; gap: 12px;">
+<p style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 700;">Around you</p>
+<div style="background: #FFFFFF; border-radius: 12px; padding: 14px; font-size: 14px; line-height: 1.5;"><b>Mei</b> waves you over: "Got a minute? I need advice about the bakery."</div>
+<div style="background: #FFFFFF; border-radius: 12px; padding: 14px; font-size: 14px; line-height: 1.5;"><b>Tom</b> heard from Rosa that you fixed her boat. He seems friendlier today.</div>
+<div style="background: #FFFFFF; border-radius: 12px; padding: 14px; font-size: 14px; line-height: 1.5;"><b>Rosa</b> asks if you'll fish with her tomorrow at 6 AM.</div>
+<div style="background: #FFF4E5; border-radius: 12px; padding: 14px; font-size: 14px; line-height: 1.5; color: #7A2E0B;">Your shift at the market starts at 10:00. Late again and the owner will notice.</div>
+<label for="say" style="font-size: 13px; font-weight: 600; color: #3B4148;">Say something to Mei</label>
+<input id="say" type="text" placeholder="Sure, what's on your mind?" style="min-height: 44px; box-sizing: border-box; border: 1px solid #8A9199; border-radius: 12px; padding: 0 14px; font-size: 15px; font-family: inherit; background: #FFFFFF; color: #1F2328;">
+<button style="min-height: 44px; border: 0; border-radius: 999px; background: #0F766E; color: #FFFFFF; font-size: 15px; font-weight: 600; font-family: inherit;">Talk</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":820}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

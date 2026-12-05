@@ -1,0 +1,593 @@
+<title>Agent Town Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: header with toggles, one wide map stage that scrolls sideways on phones, then legend and district cards. */
+:root{
+  --bg:#F3F0FA; --surface:#FFFFFF; --surface-2:#F7F5FC; --fg:#2A2433; --muted:#635C70; --line:#DDD6EA;
+  --accent:#6A4FC9; --accent-fg:#FFFFFF; --chip:#ECE6FA; --stage:#E7F3E0;
+  --font-display:'Fredoka','Trebuchet MS',system-ui,sans-serif; --font-body:Inter,system-ui,-apple-system,sans-serif; --font-code:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#17141D; --surface:#221E2A; --surface-2:#1C1923; --fg:#EEEAF5; --muted:#ADA6BB; --line:#3A3446;
+  --accent:#B4A2F2; --accent-fg:#1A1426; --chip:#2F2840; --stage:#2A3326; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#17141D; --surface:#221E2A; --surface-2:#1C1923; --fg:#EEEAF5; --muted:#ADA6BB; --line:#3A3446;
+  --accent:#B4A2F2; --accent-fg:#1A1426; --chip:#2F2840; --stage:#2A3326; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.5}
+.wrap{max-width:1240px;margin:0 auto;padding-block:24px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:20px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px 24px}
+h1{margin:0;font-family:var(--font-display);font-weight:700;font-size:38px;line-height:1.1;text-wrap:balance}
+.lede{margin:6px 0 0;max-width:62ch;color:var(--muted)}
+.controls{display:flex;flex-wrap:wrap;gap:8px}
+.toggle{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px;gap:4px}
+.toggle button{min-height:40px;border:0;border-radius:999px;padding:0 16px;font:600 14px var(--font-body);background:transparent;color:var(--fg);cursor:pointer}
+.toggle button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.stage{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:12px;overflow-x:auto}
+.stage canvas{display:block;width:100%;min-width:900px;height:auto}
+.legend{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:10px 24px}
+.legend li{display:flex;align-items:center;gap:10px;font-size:14px}
+.legend canvas{width:33px;height:auto;flex:none}
+.sw{flex:none;width:40px;height:20px;border-radius:50%}
+.sw-sight{background:rgba(255,205,60,.38);border:1.5px solid #C98A12}
+.sw-hear{border:2px dashed var(--accent)}
+h2{margin:8px 0 0;font-family:var(--font-display);font-weight:600;font-size:24px}
+.districts{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.district{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;min-width:0}
+.district h3{margin:0 0 4px;font-family:var(--font-display);font-weight:600;font-size:17px}
+.district p{margin:0;color:var(--muted);font-size:14px}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Agent Town Map</h1>
+      <p class="lede">The whole town at a glance: three streets, six districts and two empty lots to grow into.</p>
+    </div>
+    <div class="controls">
+      <div class="toggle"><button id="tgLabels" type="button" aria-pressed="true">Labels</button></div>
+      <div class="toggle"><button id="tgSenses" type="button" aria-pressed="false">Show sight and hearing</button></div>
+      <div class="toggle" role="group" aria-label="Art style">
+        <button id="stCartoon" type="button" aria-pressed="true">Cartoon</button>
+        <button id="stClean" type="button" aria-pressed="false">Clean</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="stage"><canvas id="map" width="3200" height="1920" role="img" aria-label="Isometric map of Agent Town. Main Street and Lake Lane run across the town and Elm Avenue crosses both. North-west: a row of shops on Market Street with Old Town homes behind. North-east: Town Square with the town hall, clinic, school, a fountain plaza and a playground. Between the two streets: Lakeside homes on the west, the Morning market and an empty lot on the east. South: Lakeside park with a pond on the west, woods and a second empty lot on the east. Ten residents stand around town: six in color with AI on, four in black and white on routine only."></canvas></div>
+
+  <ul class="legend" aria-label="Legend">
+    <li><canvas id="lgAi" width="88" height="124" aria-hidden="true"></canvas>AI on: full color</li>
+    <li><canvas id="lgRoutine" width="88" height="124" aria-hidden="true"></canvas>Routine only: black and white</li>
+    <li><span class="sw sw-sight" aria-hidden="true"></span>Sight, about 6 tiles</li>
+    <li><span class="sw sw-hear" aria-hidden="true"></span>Hearing, about 10 tiles</li>
+  </ul>
+
+  <h2>Districts</h2>
+  <div class="districts">
+    <article class="district"><h3>Market Street shops</h3><p>Café, bakery, bookshop, flower shop and noodle bar, where residents work, shop and swap news.</p></article>
+    <article class="district"><h3>Old Town homes</h3><p>Apartments and cottages behind the shops, where many residents start and end the day.</p></article>
+    <article class="district"><h3>Town Square</h3><p>Town hall, clinic and school around a brick plaza with the fountain and the notice board.</p></article>
+    <article class="district"><h3>Lakeside homes</h3><p>Quiet cottages and apartments facing Lake Lane, with hedges, bins and a neighborhood cat.</p></article>
+    <article class="district"><h3>Morning market</h3><p>Fruit stands and café tables that fill up early, the best place to overhear gossip.</p></article>
+    <article class="district"><h3>Lakeside park</h3><p>A pond, blossom trees and benches for slow walks, fishing and chance meetings.</p></article>
+    <article class="district"><h3>Empty lots</h3><p>Two dirt lots with for-sale signs, kept free so the town has room to grow.</p></article>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const TW = 64, TH = 32;
+let OUT = true;               // cartoon outlines
+const INK = '#3B2F45';
+const P = (x, y) => [(x - y) * TW / 2, (x + y) * TH / 2];
+const U = (p, h) => [p[0], p[1] - h];
+function shade(hex, f) { const n = parseInt(hex.slice(1), 16); const c = v => Math.max(0, Math.min(255, Math.round(v * f))); return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`; }
+function path(c, pts) { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); }
+function ink(c, w) { if (!OUT) return; c.lineWidth = w || 1.4; c.strokeStyle = INK; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke(); }
+function poly(c, pts, fill, w) { path(c, pts); c.fillStyle = fill; c.fill(); ink(c, w); }
+function circ(c, x, y, r, fill, w) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); ink(c, w); }
+function ell(c, x, y, rx, ry, fill, w) { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); ink(c, w); }
+function rr(c, x, y, w, h, r, fill, lw) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); c.fillStyle = fill; c.fill(); ink(c, lw); }
+function shadow(c, x, y, rx, ry) { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(40,30,60,.22)'; c.fill(); }
+function line(c, a, b, col, w) { c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.stroke(); }
+
+// box on tile footprint; returns face helpers L (front-left, along x) and R (front-right, along y)
+function box(c, x, y, w, h, H, wall, top, base) {
+  base = base || 0;
+  const A = U(P(x, y + h), base), B = U(P(x + w, y + h), base), C = U(P(x + w, y), base), D = U(P(x, y), base);
+  poly(c, [A, B, U(B, H), U(A, H)], wall);
+  poly(c, [B, C, U(C, H), U(B, H)], shade(wall, 0.84));
+  if (top) poly(c, [U(D, H), U(C, H), U(B, H), U(A, H)], top);
+  return {
+    L: (u, v) => { const p = P(x + u * w, y + h); return [p[0], p[1] - base - v * H]; },
+    R: (u, v) => { const p = P(x + w, y + u * h); return [p[0], p[1] - base - v * H]; },
+  };
+}
+const quad = (c, f, u0, u1, v0, v1, col, w) => poly(c, [f(u0, v0), f(u1, v0), f(u1, v1), f(u0, v1)], col, w);
+function faceText(c, f, u, v, text, size, col, onR) {
+  c.save(); const s = f(u, v); c.translate(s[0], s[1]); c.transform(1, onR ? -0.5 : 0.5, 0, 1, 0, 0);
+  c.fillStyle = col; c.font = `700 ${size}px Fredoka, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 0, 0); c.restore();
+}
+function windowOn(c, f, u0, u1, v0, v1, frame) {
+  quad(c, f, u0, u1, v0, v1, '#BFE3F5', 1.2);
+  quad(c, f, u0 + (u1 - u0) * 0.15, u0 + (u1 - u0) * 0.35, v0 + (v1 - v0) * 0.55, v1 - (v1 - v0) * 0.1, 'rgba(255,255,255,.75)', 0);
+  const m = f((u0 + u1) / 2, v0), n = f((u0 + u1) / 2, v1); line(c, m, n, frame || '#FFFFFF', 1.4);
+}
+
+// ---------- buildings ----------
+const BLD = [
+  { id: 'cottage', name: 'Cottage', w: 2, h: 2, H: 40, wall: '#FFE6C2', roofType: 'gable', roof: '#EE6B5E', door: '#A0603E', winL: 2, winR: 1, chimney: true },
+  { id: 'cafe', name: 'Café', w: 2, h: 2, H: 44, wall: '#FFF5E6', roofType: 'flat', roof: '#EDE3D2', trim: '#4FAA7C', door: '#4FAA7C', awning: ['#4FAA7C', '#FFFFFF'], sign: 'CAFÉ', big: true, winR: 1 },
+  { id: 'bakery', name: 'Bakery', w: 2, h: 2, H: 42, wall: '#FFD9C9', roofType: 'gable', roof: '#BE7C4E', door: '#8E5A3A', awning: ['#F58FAD', '#FFFFFF'], sign: 'BAKERY', big: true, winR: 1, bread: true },
+  { id: 'bookshop', name: 'Bookshop', w: 2, h: 2, H: 58, wall: '#CFE1F5', roofType: 'flat', roof: '#BACCE2', trim: '#41629A', door: '#41629A', sign: 'BOOKS', floors: 2, big: true, winL: 2, winR: 1 },
+  { id: 'florist', name: 'Flower shop', w: 2, h: 2, H: 42, wall: '#ECE0F8', roofType: 'flat', roof: '#DCCDEE', trim: '#9A7CCB', door: '#9A7CCB', awning: ['#9A7CCB', '#FFFFFF'], sign: 'FLOWERS', big: true, pots: true, winR: 1 },
+  { id: 'school', name: 'School', w: 3, h: 2, H: 56, wall: '#FFF0B5', roofType: 'hip', roof: '#E27D5C', door: '#7A5236', floors: 2, winL: 4, winR: 2, clock: true },
+  { id: 'clinic', name: 'Clinic', w: 2, h: 2, H: 52, wall: '#FFFFFF', roofType: 'flat', roof: '#E2EEF1', trim: '#58B7C4', door: '#58B7C4', floors: 2, winL: 2, winR: 1, cross: true },
+  { id: 'apartments', name: 'Apartments', w: 2, h: 2, H: 96, wall: '#F7CBA3', roofType: 'flat', roof: '#E5B78F', trim: '#B5825B', door: '#7C5640', floors: 4, winL: 2, winR: 2, balcony: true, laundry: true },
+  { id: 'noodles', name: 'Noodle bar', w: 2, h: 2, H: 40, wall: '#FFF3DE', roofType: 'gable', roof: '#3E4A6B', door: '#B33A3A', awning: ['#B33A3A', '#FFF3DE'], sign: 'NOODLES', big: true, winR: 1, lanterns: true },
+  { id: 'townhall', name: 'Town hall', w: 3, h: 2, H: 60, wall: '#F2EEE6', roofType: 'hip', roof: '#5E8C6A', door: '#6B4C34', floors: 2, winL: 4, winR: 2, columns: true, flag: true },
+];
+function building(c, b, x, y) {
+  x = x || 0; y = y || 0;
+  const { w, h, H } = b, floors = b.floors || 1, gT = 1 / floors;
+  shadow(c, ...P(x + w / 2 + 0.25, y + h / 2 + 0.25), w * 30, h * 15);
+  const f = box(c, x, y, w, h, H, b.wall, b.roofType === 'flat' ? b.roof : null);
+  // ground floor, front-left face
+  if (b.big) { windowOn(c, f.L, 0.07, 0.48, gT * 0.18, gT * 0.6); quad(c, f.L, 0.6, 0.82, 0, gT * 0.64, b.door); }
+  else { quad(c, f.L, 0.42, 0.58, 0, gT * 0.62, b.door); if (w >= 2) { windowOn(c, f.L, 0.1, 0.28, gT * 0.28, gT * 0.6); windowOn(c, f.L, 0.72, 0.9, gT * 0.28, gT * 0.6); } }
+  if (b.columns) for (const u of [0.32, 0.68]) quad(c, f.L, u - 0.02, u + 0.02, 0, gT * 0.8, '#FFFFFF', 1);
+  // upper floors
+  for (let k = 1; k < floors; k++) {
+    const n = b.winL || 2, v0 = (k + 0.25) / floors, v1 = (k + 0.68) / floors;
+    for (let i = 0; i < n; i++) { const u0 = (i + 0.22) / n, u1 = (i + 0.78) / n; windowOn(c, f.L, u0, u1, v0, v1); }
+    if (b.balcony) { quad(c, f.L, 0.06, 0.94, v0 - 0.035, v0 + 0.02, b.trim, 1); if (b.laundry && k === 2) laundry(c, f.L, v0 + 0.06); }
+  }
+  // right face windows every floor
+  for (let k = 0; k < floors; k++) {
+    const n = b.winR || 1, v0 = (k + 0.3) / floors, v1 = (k + 0.68) / floors;
+    for (let i = 0; i < n; i++) { const u0 = (i + 0.25) / n, u1 = (i + 0.75) / n; windowOn(c, f.R, u0, u1, v0, v1); }
+  }
+  // awning
+  if (b.awning) {
+    const v0 = gT * 0.66, v1 = gT * 0.78;
+    for (let i = 0; i < 6; i++) {
+      const u0 = 0.04 + i * 0.153, u1 = u0 + 0.153;
+      const p = [f.L(u0, v1), f.L(u1, v1), f.L(u1, v0), f.L(u0, v0)].map(([a, bb], kk) => kk > 1 ? [a - 3, bb + 7] : [a, bb]);
+      poly(c, p, b.awning[i % 2], 1);
+    }
+  }
+  // sign
+  if (b.sign) {
+    const v0 = gT * 0.8, v1 = gT * 0.97; quad(c, f.L, 0.16, 0.84, v0, v1, b.trim || b.door, 1.2);
+    faceText(c, f.L, 0.5, (v0 + v1) / 2 + 0.01, b.sign, b.sign.length > 6 ? 7.5 : 9, '#FFFFFF');
+  }
+  if (b.cross) { const s = f.L(0.5, gT * 0.84); rr(c, s[0] - 7, s[1] - 7, 14, 14, 3, '#FFFFFF', 1.2); c.fillStyle = '#E24B4B'; c.fillRect(s[0] - 1.8, s[1] - 5, 3.6, 10); c.fillRect(s[0] - 5, s[1] - 1.8, 10, 3.6); }
+  if (b.bread) { for (let i = 0; i < 3; i++) { const s = f.L(0.15 + i * 0.11, gT * 0.27); ell(c, s[0], s[1], 4.5, 2.6, '#E2A55B', 1); } }
+  if (b.lanterns) { for (const u of [0.1, 0.9]) { const s = f.L(u, gT * 0.6); line(c, U(s, 0), [s[0] - 3, s[1] + 4], INK, 1); ell(c, s[0] - 3, s[1] + 9, 3.6, 5, '#E24B4B', 1); } }
+  // flat roof parapet
+  if (b.roofType === 'flat') {
+    const A = P(x, y + h), B = P(x + w, y + h), C = P(x + w, y);
+    poly(c, [U(A, H), U(B, H), U(B, H + 5), U(A, H + 5)], b.trim || shade(b.wall, .8), 1.2);
+    poly(c, [U(B, H), U(C, H), U(C, H + 5), U(B, H + 5)], shade(b.trim || b.wall, .8), 1.2);
+    if (b.id === 'apartments') { const t = U(P(x + 1.3, y + 0.6), H + 5); rr(c, t[0] - 6, t[1] - 16, 12, 16, 3, '#9EB3C2', 1.2); }
+  } else if (b.roofType === 'gable') {
+    const R = 22, ry = y + h / 2, e = (px, py, hh) => U(P(px, py), hh);
+    poly(c, [e(x - .12, y - .12, H), e(x + w + .12, y - .12, H), e(x + w + .12, ry, H + R), e(x - .12, ry, H + R)], shade(b.roof, .82));
+    poly(c, [e(x + w, y, H), e(x + w, y + h, H), e(x + w, ry, H + R)], shade(b.wall, .9));
+    poly(c, [e(x - .12, y + h + .12, H), e(x + w + .12, y + h + .12, H), e(x + w + .12, ry, H + R), e(x - .12, ry, H + R)], b.roof);
+    if (b.chimney) { const s = e(x + w * 0.72, y + h * 0.3, H + R * 0.55); rr(c, s[0] - 4.5, s[1] - 16, 9, 18, 2, '#9A6450', 1.2); }
+  } else if (b.roofType === 'hip') {
+    const R = 22, e = (px, py, hh) => U(P(px, py), hh);
+    const r0 = e(x + 0.7, y + h / 2, H + R), r1 = e(x + w - 0.7, y + h / 2, H + R);
+    poly(c, [e(x - .12, y - .12, H), e(x + w + .12, y - .12, H), r1, r0], shade(b.roof, .8));
+    poly(c, [e(x + w + .12, y - .12, H), e(x + w + .12, y + h + .12, H), r1], shade(b.roof, .88));
+    poly(c, [e(x - .12, y + h + .12, H), e(x + w + .12, y + h + .12, H), r1, r0], b.roof);
+    if (b.clock) { const s = e(x + w / 2, y + h / 2, H + R + 4); rr(c, s[0] - 9, s[1] - 16, 18, 18, 4, '#FFF0B5', 1.2); circ(c, s[0], s[1] - 7, 5.5, '#FFFFFF', 1.1); line(c, [s[0], s[1] - 7], [s[0], s[1] - 11], INK, 1.2); line(c, [s[0], s[1] - 7], [s[0] + 3, s[1] - 7], INK, 1.2); }
+    if (b.flag) { const s = e(x + w / 2, y + h / 2, H + R); line(c, s, [s[0], s[1] - 26], INK, 1.5); poly(c, [[s[0], s[1] - 26], [s[0] + 14, s[1] - 22], [s[0], s[1] - 18]], '#F2C14E', 1); }
+  }
+  if (b.pots) { [0.12, 0.32].forEach((u, i) => { const s = P(x + u * w, y + h + 0.2); rr(c, s[0] - 4, s[1] - 7, 8, 7, 2, '#C9784E', 1); circ(c, s[0] - 2, s[1] - 10, 3, i ? '#F58FAD' : '#F2C14E', 1); circ(c, s[0] + 2, s[1] - 11, 3, '#B07CD6', 1); }); }
+}
+function laundry(c, f, v) {
+  const a = f(0.12, v + 0.12), b = f(0.88, v + 0.12); line(c, a, b, '#FFFFFF', 1);
+  ['#F58FAD', '#7EC8E3', '#FFFFFF', '#F2C14E'].forEach((col, i) => { const s = f(0.2 + i * 0.18, v + 0.115); poly(c, [[s[0] - 3, s[1]], [s[0] + 3, s[1] + 1.5], [s[0] + 3, s[1] + 8.5], [s[0] - 3, s[1] + 7]], col, 0.9); });
+}
+
+// ---------- ground tiles ----------
+const tileD = (x, y) => [P(x, y), P(x + 1, y), P(x + 1, y + 1), P(x, y + 1)];
+const GRD = [
+  { id: 'grass', name: 'Grass' }, { id: 'meadow', name: 'Grass with flowers' }, { id: 'sidewalk', name: 'Sidewalk' },
+  { id: 'road-x', name: 'Road, along' }, { id: 'road-y', name: 'Road, across' }, { id: 'crosswalk', name: 'Crosswalk' },
+  { id: 'junction', name: 'Road junction' }, { id: 'manhole', name: 'Road with manhole' }, { id: 'plaza', name: 'Brick plaza' },
+  { id: 'dirt', name: 'Dirt lot' }, { id: 'water', name: 'Pond water' }, { id: 'path', name: 'Garden path' },
+];
+function tile(c, kind, x, y) {
+  x = x || 0; y = y || 0; const d = tileD(x, y), mid = P(x + .5, y + .5);
+  const base = { grass: '#A3DA7E', meadow: '#A3DA7E', sidewalk: '#ECE4D6', plaza: '#F2D3A0', dirt: '#CFA470', water: '#86CDEA', path: '#A3DA7E' }[kind] || '#6E7484';
+  path(c, d); c.fillStyle = base; c.fill(); if (OUT) { c.lineWidth = 0.8; c.strokeStyle = 'rgba(59,47,69,.22)'; c.stroke(); }
+  const at = (u, v) => P(x + u, y + v);
+  if (kind === 'grass' || kind === 'meadow') { [[.25, .3], [.7, .45], [.4, .75]].forEach(([u, v]) => { const p = at(u, v); line(c, [p[0] - 2, p[1]], [p[0] - 3, p[1] - 4], '#7CBF5A', 1.2); line(c, [p[0] + 1, p[1]], [p[0] + 2, p[1] - 4], '#7CBF5A', 1.2); }); }
+  if (kind === 'meadow') { [[.3, .55, '#FFFFFF'], [.6, .25, '#F2C14E'], [.75, .7, '#F58FAD'], [.2, .2, '#F58FAD'], [.5, .85, '#FFFFFF']].forEach(([u, v, col]) => { const p = at(u, v); circ(c, p[0], p[1] - 1, 2, col, 0.7); }); }
+  if (kind === 'sidewalk') { line(c, at(.5, 0), at(.5, 1), 'rgba(59,47,69,.18)', 1); line(c, at(0, .5), at(1, .5), 'rgba(59,47,69,.18)', 1); }
+  if (kind === 'road-x' || kind === 'manhole') { c.setLineDash([7, 7]); line(c, at(0, .5), at(1, .5), '#FFF4C2', 2); c.setLineDash([]); }
+  if (kind === 'road-y') { c.setLineDash([7, 7]); line(c, at(.5, 0), at(.5, 1), '#FFF4C2', 2); c.setLineDash([]); }
+  if (kind === 'crosswalk') { for (let i = 0; i < 5; i++) { const u0 = .08 + i * .18; poly(c, [at(u0, .1), at(u0 + .09, .1), at(u0 + .09, .9), at(u0, .9)], '#FFFFFF', 0); } }
+  if (kind === 'junction') { line(c, at(.15, .15), at(.85, .15), 'rgba(255,255,255,.55)', 1.5); line(c, at(.85, .15), at(.85, .85), 'rgba(255,255,255,.55)', 1.5); }
+  if (kind === 'manhole') { ell(c, mid[0] + 10, mid[1] + 3, 7, 3.5, '#4E5361', 1); line(c, [mid[0] + 5, mid[1] + 3], [mid[0] + 15, mid[1] + 3], '#7C8293', 1); }
+  if (kind === 'plaza') { for (let i = 1; i < 4; i++) line(c, at(0, i / 4), at(1, i / 4), 'rgba(160,100,60,.35)', 1); for (let i = 0; i < 4; i++) { const o = i % 2 ? .25 : .5; line(c, at(o, i / 4), at(o, (i + 1) / 4), 'rgba(160,100,60,.35)', 1); } }
+  if (kind === 'dirt') { [[.3, .4], [.65, .3], [.55, .7], [.2, .75]].forEach(([u, v]) => { const p = at(u, v); ell(c, p[0], p[1], 2.4, 1.3, '#A9804F', 0); }); }
+  if (kind === 'water') { [[.35, .4], [.6, .65]].forEach(([u, v]) => { const p = at(u, v); c.beginPath(); c.moveTo(p[0] - 7, p[1]); c.quadraticCurveTo(p[0] - 3.5, p[1] - 2.5, p[0], p[1]); c.quadraticCurveTo(p[0] + 3.5, p[1] + 2.5, p[0] + 7, p[1]); c.strokeStyle = '#FFFFFF'; c.lineWidth = 1.3; c.stroke(); }); }
+  if (kind === 'path') { poly(c, [at(.3, 0), at(.7, 0), at(.7, 1), at(.3, 1)], '#E9D7B4', 0); [[.5, .25], [.5, .7]].forEach(([u, v]) => { const p = at(u, v); ell(c, p[0], p[1], 4, 2, '#D9C39A', 0.8); }); }
+}
+
+// ---------- nature ----------
+const NAT = [
+  { id: 'tree-round', name: 'Round tree', h: 60 }, { id: 'tree-pine', name: 'Pine tree', h: 66 }, { id: 'tree-blossom', name: 'Blossom tree', h: 60 },
+  { id: 'bush', name: 'Bush', h: 22 }, { id: 'hedge', name: 'Hedge', h: 22 }, { id: 'flowerbed', name: 'Flower bed', h: 20 },
+  { id: 'potted', name: 'Potted plant', h: 26 }, { id: 'rock', name: 'Rocks', h: 16 }, { id: 'lilypads', name: 'Lily pads', h: 6 },
+];
+function puff(c, x, y, r, col, hi) { circ(c, x, y, r, col); if (hi) circ(c, x - r * .35, y - r * .35, r * .28, 'rgba(255,255,255,.35)', 0); }
+function nature(c, kind, x, y) {
+  x = x || 0; y = y || 0; const [cx, cy] = P(x + .5, y + .5);
+  if (kind.startsWith('tree')) {
+    shadow(c, cx + 4, cy + 1, 17, 7); rr(c, cx - 3, cy - 22, 6, 23, 2, '#8A5A3A', 1.2);
+    if (kind === 'tree-round') { puff(c, cx - 7, cy - 30, 11, '#5DAE52'); puff(c, cx + 7, cy - 31, 11, '#5DAE52'); puff(c, cx, cy - 41, 14, '#6CC05F', true); }
+    if (kind === 'tree-pine') { poly(c, [[cx, cy - 66], [cx - 13, cy - 40], [cx + 13, cy - 40]], '#3E8E58'); poly(c, [[cx, cy - 52], [cx - 17, cy - 24], [cx + 17, cy - 24]], '#46A064'); }
+    if (kind === 'tree-blossom') { puff(c, cx - 8, cy - 31, 11, '#F7A8C4'); puff(c, cx + 8, cy - 32, 11, '#F7A8C4'); puff(c, cx, cy - 42, 14, '#FBC0D5', true); [[-5, -36], [6, -44], [2, -30]].forEach(([dx, dy]) => circ(c, cx + dx, cy + dy, 1.6, '#FFFFFF', 0)); }
+  }
+  if (kind === 'bush') { shadow(c, cx, cy + 1, 13, 6); puff(c, cx - 6, cy - 7, 8, '#5DAE52'); puff(c, cx + 6, cy - 7, 8, '#5DAE52'); puff(c, cx, cy - 12, 9, '#6CC05F', true); }
+  if (kind === 'hedge') { box(c, x + .1, y + .3, .8, .4, 16, '#5AAE55', '#6CC05F'); }
+  if (kind === 'flowerbed') { box(c, x + .15, y + .15, .7, .7, 6, '#B97A52', '#7A5236'); [[.3, .3, '#F58FAD'], [.6, .3, '#F2C14E'], [.35, .65, '#FFFFFF'], [.65, .62, '#B07CD6'], [.5, .48, '#F58FAD']].forEach(([u, v, col]) => { const p = U(P(x + u, y + v), 9); line(c, [p[0], p[1] + 4], p, '#4E9A47', 1.2); circ(c, p[0], p[1], 2.8, col, 0.9); }); }
+  if (kind === 'potted') { shadow(c, cx, cy, 8, 4); poly(c, [[cx - 6, cy - 12], [cx + 6, cy - 12], [cx + 4.5, cy], [cx - 4.5, cy]], '#D7834F'); [[-4, -20], [4, -21], [0, -26]].forEach(([dx, dy]) => ell(c, cx + dx, cy + dy, 4, 6.5, '#5DAE52', 1)); }
+  if (kind === 'rock') { shadow(c, cx, cy, 13, 5); poly(c, [[cx - 12, cy], [cx - 9, cy - 9], [cx - 1, cy - 12], [cx + 4, cy - 5], [cx + 3, cy]], '#B4B0BE'); poly(c, [[cx + 2, cy + 1], [cx + 5, cy - 6], [cx + 11, cy - 5], [cx + 13, cy + 1]], '#9D99A8'); }
+  if (kind === 'lilypads') { tile(c, 'water', x, y); [[-10, -2], [8, 4], [2, -6]].forEach(([dx, dy], i) => { ell(c, cx + dx, cy + dy, 6, 3, '#6CC05F', 1); if (i === 0) circ(c, cx + dx + 1, cy + dy - 2, 2.2, '#F7A8C4', .8); }); }
+}
+
+// ---------- street objects ----------
+const PRP = [
+  { id: 'streetlight', name: 'Streetlight', h: 44 }, { id: 'bench', name: 'Bench', h: 16 }, { id: 'recycling', name: 'Recycling bins', h: 18 },
+  { id: 'postbox', name: 'Post box', h: 22 }, { id: 'hydrant', name: 'Fire hydrant', h: 14 }, { id: 'vending', name: 'Vending machine', h: 34 },
+  { id: 'busstop', name: 'Bus stop', h: 40 }, { id: 'bikerack', name: 'Bike rack', h: 12 }, { id: 'bike', name: 'Parked bike', h: 16 },
+  { id: 'scooter', name: 'Scooter', h: 20 }, { id: 'cone', name: 'Traffic cone', h: 12 }, { id: 'sandwich', name: 'Sandwich board', h: 18 },
+  { id: 'cafetable', name: 'Café table', h: 18 }, { id: 'fruitstand', name: 'Fruit stand', h: 34 }, { id: 'noticeboard', name: 'Notice board', h: 34 },
+  { id: 'fountain', name: 'Fountain', h: 26 }, { id: 'swing', name: 'Swing set', h: 34 }, { id: 'slide', name: 'Slide', h: 30 },
+  { id: 'forsale', name: 'For sale sign', h: 30 },
+];
+function prop(c, kind, x, y) {
+  x = x || 0; y = y || 0; const [cx, cy] = P(x + .5, y + .5);
+  switch (kind) {
+    case 'streetlight': shadow(c, cx, cy, 6, 3); rr(c, cx - 2, cy - 40, 4, 40, 2, '#3F4A5A', 1); circ(c, cx, cy - 43, 5.5, '#FFE7A3', 1.2); rr(c, cx - 6, cy - 50, 12, 4, 2, '#3F4A5A', 1); break;
+    case 'bench': shadow(c, cx, cy + 1, 15, 5); box(c, x + .15, y + .4, .7, .22, 3, '#8A5A3A', null, 6); box(c, x + .15, y + .38, .7, .08, 9, '#C7864F', '#D99A62', 9); box(c, x + .15, y + .3, .7, .1, 2, '#C7864F', '#D99A62', 9); break;
+    case 'recycling': shadow(c, cx, cy + 2, 18, 6); ['#4FAA7C', '#4D8BD6', '#F2B23E'].forEach((col, i) => { const f = box(c, x + .12 + i * .26, y + .35, .22, .3, 15, col, shade(col, 1.15)); const s = f.L(.5, .55); circ(c, s[0], s[1], 2.4, '#FFFFFF', 0); }); break;
+    case 'postbox': shadow(c, cx, cy, 7, 3); rr(c, cx - 1.5, cy - 8, 3, 8, 1, '#3F4A5A', 1); rr(c, cx - 7, cy - 24, 14, 17, 6, '#E24B4B', 1.3); rr(c, cx - 4, cy - 19, 8, 2, 1, '#3B2F45', 0); break;
+    case 'hydrant': shadow(c, cx, cy, 6, 3); rr(c, cx - 4.5, cy - 13, 9, 13, 3, '#E24B4B', 1.2); circ(c, cx, cy - 14, 4.5, '#E24B4B', 1.2); rr(c, cx - 7, cy - 9, 14, 3.5, 1.5, '#C53B3B', 1); break;
+    case 'vending': { const f = box(c, x + .2, y + .3, .6, .4, 34, '#4D8BD6', '#3D74B8'); quad(c, f.L, .1, .62, .45, .9, '#DFF2FF', 1); for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { const s = f.L(.18 + i * .16, .55 + j * .17); circ(c, s[0], s[1], 2, ['#F58FAD', '#F2C14E', '#4FAA7C'][i], .6); } quad(c, f.L, .72, .9, .5, .7, '#2E5C93', 1); break; }
+    case 'busstop': shadow(c, cx, cy, 12, 5); box(c, x + .1, y + .3, .8, .12, 4, '#7A8796', null, 0); rr(c, cx + 12, cy - 38, 3, 38, 1.5, '#3F4A5A', 1); circ(c, cx + 13.5, cy - 40, 7, '#4D8BD6', 1.2); c.fillStyle = '#FFF'; c.font = '700 8px Fredoka'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('BUS', cx + 13.5, cy - 40); box(c, x + .1, y + .35, .7, .3, 7, '#C7864F', '#D99A62', 7); break;
+    case 'bikerack': shadow(c, cx, cy, 14, 4); [0.25, 0.5, 0.75].forEach(u => { const a = P(x + u, y + .35), b = P(x + u, y + .65); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(a[0], a[1] - 10); c.quadraticCurveTo((a[0] + b[0]) / 2, a[1] - 16, b[0], b[1] - 10); c.lineTo(b[0], b[1]); c.strokeStyle = '#7A8796'; c.lineWidth = 2.2; c.stroke(); }); break;
+    case 'bike': bike(c, cx, cy, '#F58FAD'); break;
+    case 'scooter': shadow(c, cx, cy, 12, 4); circ(c, cx - 9, cy - 3, 3.5, '#3B2F45', 1); circ(c, cx + 9, cy - 3, 3.5, '#3B2F45', 1); rr(c, cx - 10, cy - 7, 18, 3, 1.5, '#7EC8E3', 1); line(c, [cx + 8, cy - 6], [cx + 6, cy - 20], '#7EC8E3', 2.2); line(c, [cx + 2, cy - 20], [cx + 10, cy - 20], '#3B2F45', 2); break;
+    case 'cone': shadow(c, cx, cy, 7, 3); poly(c, [[cx - 7, cy], [cx + 7, cy], [cx + 7, cy - 2], [cx - 7, cy - 2]], '#F08A3C', 1); poly(c, [[cx - 4.5, cy - 2], [cx + 4.5, cy - 2], [cx + 1.2, cy - 14], [cx - 1.2, cy - 14]], '#F08A3C', 1.1); poly(c, [[cx - 3.4, cy - 6], [cx + 3.4, cy - 6], [cx + 2.6, cy - 9], [cx - 2.6, cy - 9]], '#FFFFFF', 0); break;
+    case 'sandwich': shadow(c, cx, cy, 9, 3); poly(c, [[cx - 8, cy], [cx - 2, cy - 18], [cx + 2, cy - 18], [cx + 8, cy]], '#8A5A3A'); poly(c, [[cx - 6, cy - 2], [cx - 1.5, cy - 16], [cx + 1.5, cy - 16], [cx + 6, cy - 2]], '#2F3B36', 0); line(c, [cx - 3, cy - 11], [cx + 3, cy - 11], '#FFFFFF', 1); line(c, [cx - 3.5, cy - 7], [cx + 3.5, cy - 7], '#F2C14E', 1); break;
+    case 'cafetable': shadow(c, cx, cy, 14, 5); [[-11, 1], [11, 1]].forEach(([dx, dy]) => { rr(c, cx + dx - 3, cy + dy - 9, 6, 9, 2, '#4FAA7C', 1); }); rr(c, cx - 1, cy - 14, 2, 14, 1, '#3F4A5A', 0.8); ell(c, cx, cy - 14, 9, 4.5, '#FFFFFF', 1.2); ell(c, cx + 2, cy - 15, 2, 1.2, '#8A5A3A', 0); break;
+    case 'fruitstand': { box(c, x + .12, y + .2, .76, .6, 13, '#A86E45', '#C08455'); const fr = ['#E24B4B', '#F2B23E', '#6CC05F', '#F58FAD']; for (let i = 0; i < 8; i++) { const p = U(P(x + .25 + (i % 4) * .15, y + .35 + (i > 3 ? .25 : 0)), 15); circ(c, p[0], p[1], 2.8, fr[i % 4], .8); } [[x + .14, y + .78], [x + .86, y + .78]].forEach(([px, py]) => { const p = P(px, py); rr(c, p[0] - 1, p[1] - 34, 2, 34, 1, '#6B4A30', 0); }); const e = (px, py) => U(P(px, py), 34); poly(c, [e(x, y + .1), e(x + 1, y + .1), e(x + 1, y + 1), e(x, y + 1)], '#E24B4B'); for (let i = 1; i < 4; i += 2) poly(c, [e(x + i / 4, y + .1), e(x + (i + 1) / 4, y + .1), e(x + (i + 1) / 4, y + 1), e(x + i / 4, y + 1)], '#FFFFFF', 0.8); break; }
+    case 'noticeboard': shadow(c, cx, cy, 13, 4); [[-10], [10]].forEach(([dx]) => rr(c, cx + dx - 1.5, cy - 30, 3, 30, 1, '#8A5A3A', 1)); rr(c, cx - 14, cy - 32, 28, 18, 3, '#C7864F', 1.3); [[-9, -29, '#FFFFFF'], [0, -28, '#F7E58A'], [6, -24, '#BFE3F5'], [-6, -22, '#F7A8C4']].forEach(([dx, dy, col]) => rr(c, cx + dx, cy + dy, 6, 6, 1, col, 0.7)); break;
+    case 'fountain': ell(c, cx, cy, 24, 12, '#C9C5D3', 1.3); ell(c, cx, cy - 3, 20, 9.5, '#86CDEA', 1); rr(c, cx - 3, cy - 18, 6, 15, 2, '#C9C5D3', 1); ell(c, cx, cy - 18, 8, 3.5, '#C9C5D3', 1); [[-6, -22], [6, -22], [0, -26]].forEach(([dx, dy]) => circ(c, cx + dx, cy + dy, 1.8, '#FFFFFF', 0)); break;
+    case 'swing': { const a = P(x + .15, y + .5), b = P(x + .85, y + .5); shadow(c, cx, cy, 18, 6); line(c, a, [a[0] + 4, a[1] - 34], '#E27D5C', 2.6); line(c, b, [b[0] - 4, b[1] - 34], '#E27D5C', 2.6); line(c, [a[0] + 4, a[1] - 34], [b[0] - 4, b[1] - 34], '#E27D5C', 2.6); [.35, .65].forEach(u => { const t = P(x + u, y + .5); line(c, [t[0], t[1] - 31], [t[0], t[1] - 12], '#3B2F45', 1); rr(c, t[0] - 4, t[1] - 13, 8, 3, 1, '#F2C14E', .8); }); break; }
+    case 'slide': shadow(c, cx, cy, 16, 6); rr(c, cx - 12, cy - 28, 3, 28, 1, '#4D8BD6', 1); rr(c, cx - 4, cy - 28, 3, 28, 1, '#4D8BD6', 1); poly(c, [[cx - 12, cy - 28], [cx - 1, cy - 28], [cx + 16, cy - 2], [cx + 9, cy - 2]], '#F2C14E', 1.2); break;
+    case 'forsale': shadow(c, cx, cy, 6, 3); rr(c, cx - 1.5, cy - 26, 3, 26, 1, '#8A5A3A', 1); rr(c, cx - 15, cy - 34, 30, 14, 3, '#FFFFFF', 1.2); c.fillStyle = '#C93A2B'; c.font = '700 7px Inter'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('FOR SALE', cx, cy - 27); break;
+  }
+}
+function bike(c, cx, cy, col) {
+  shadow(c, cx, cy, 13, 4);
+  c.lineWidth = 2; c.strokeStyle = '#3B2F45';
+  c.beginPath(); c.arc(cx - 8, cy - 6, 5.5, 0, 7); c.stroke(); c.beginPath(); c.arc(cx + 8, cy - 6, 5.5, 0, 7); c.stroke();
+  line(c, [cx - 8, cy - 6], [cx - 1, cy - 12], col, 2.2); line(c, [cx - 1, cy - 12], [cx + 8, cy - 6], col, 2.2); line(c, [cx - 1, cy - 12], [cx + 5, cy - 13], col, 2.2); line(c, [cx + 5, cy - 13], [cx + 8, cy - 6], col, 2.2);
+  line(c, [cx - 3, cy - 14], [cx + 1, cy - 14], '#3B2F45', 2); line(c, [cx + 5, cy - 13], [cx + 6, cy - 17], '#3B2F45', 1.8);
+}
+
+// ---------- animals ----------
+const ANI = [{ id: 'cat-orange', name: 'Orange cat' }, { id: 'cat-black', name: 'Black cat' }, { id: 'dog-shiba', name: 'Shiba dog' }, { id: 'dog-white', name: 'White dog' }, { id: 'pigeons', name: 'Pigeons' }];
+function animal(c, kind, x, y) {
+  x = x || 0; y = y || 0; const [cx, cy] = P(x + .5, y + .5);
+  if (kind.startsWith('cat')) {
+    const col = kind === 'cat-black' ? '#3B3446' : '#F2A049', eye = kind === 'cat-black' ? '#F2E06B' : '#3B2F45';
+    shadow(c, cx, cy, 9, 3.5); ell(c, cx, cy - 6, 7, 6, col, 1.2);
+    c.beginPath(); c.moveTo(cx + 6, cy - 4); c.quadraticCurveTo(cx + 15, cy - 6, cx + 12, cy - 15); c.strokeStyle = OUT ? INK : col; c.lineWidth = OUT ? 4 : 2.6; c.stroke(); c.strokeStyle = col; c.lineWidth = 2.6; c.stroke();
+    circ(c, cx - 2, cy - 15, 6.5, col, 1.2); poly(c, [[cx - 7.5, cy - 17], [cx - 6.5, cy - 24], [cx - 3, cy - 20]], col, 1.1); poly(c, [[cx + 3.5, cy - 17], [cx + 2.5, cy - 24], [cx - 1, cy - 20.5]], col, 1.1);
+    circ(c, cx - 4.5, cy - 15, 1.3, eye, 0); circ(c, cx + 0.5, cy - 15, 1.3, eye, 0);
+  }
+  if (kind.startsWith('dog')) {
+    const col = kind === 'dog-shiba' ? '#E59A55' : '#F7F3EC', ear = kind === 'dog-shiba' ? '#C97A3C' : '#E7DCCC';
+    shadow(c, cx, cy, 11, 4); ell(c, cx + 2, cy - 7, 10, 6.5, col, 1.2);
+    [[-4], [6]].forEach(([dx]) => rr(c, cx + dx - 1.8, cy - 4, 3.6, 4.5, 1.5, col, 1));
+    circ(c, cx + 11, cy - 15, 3.6, col, 1.1); circ(c, cx - 6, cy - 14, 7, col, 1.2);
+    poly(c, [[cx - 12, cy - 15], [cx - 11, cy - 23], [cx - 7, cy - 19]], ear, 1); poly(c, [[cx - 2, cy - 18], [cx - 1, cy - 24], [cx - 5, cy - 20]], ear, 1);
+    if (kind === 'dog-shiba') ell(c, cx - 7, cy - 11, 4, 3, '#FFF3E4', 0);
+    circ(c, cx - 9, cy - 15, 1.3, '#3B2F45', 0); circ(c, cx - 4, cy - 15, 1.3, '#3B2F45', 0); circ(c, cx - 6.5, cy - 11.5, 1.4, '#3B2F45', 0);
+  }
+  if (kind === 'pigeons') { [[-8, 0], [7, 3], [0, -5]].forEach(([dx, dy]) => { const px = cx + dx, py = cy + dy; shadow(c, px, py, 5, 2); ell(c, px, py - 4, 5, 3.5, '#9DA3B8', 1); circ(c, px - 4, py - 8, 2.6, '#7E86A0', 1); poly(c, [[px - 6.5, py - 8], [px - 9, py - 7.4], [px - 6.5, py - 7]], '#F2B23E', 0); }); }
+}
+
+// ---------- people ----------
+const SKIN = { 'Light': '#FBE0CB', 'Warm': '#F2C9A5', 'Tan': '#D9A177', 'Deep': '#A8714E' };
+const HAIRCOL = { 'Black': '#2E2633', 'Brown': '#7A4A2E', 'Chestnut': '#A0522D', 'Blonde': '#E8C46A', 'Pink': '#F28BB0', 'Blue-gray': '#6F86A8', 'White': '#ECE8F2' };
+const HAIR = ['Short', 'Bob', 'Ponytail', 'Spiky', 'Bun', 'Long', 'Twin tails', 'Curly'];
+const OUTFIT = ['T-shirt', 'Apron', 'Hoodie', 'School uniform', 'Suit', 'Overalls', 'Dress', 'Doctor coat', 'Sweater'];
+const OUTCOL = { 'Coral': '#F2836B', 'Mint': '#6CC9A0', 'Sky': '#6FB3E8', 'Lilac': '#B59AE6', 'Sun': '#F7CF5A', 'Navy': '#3D4F7A', 'Rose': '#F28BB0', 'Forest': '#4E8A5C' };
+const ACC = ['None', 'Glasses', 'Cap', 'Scarf', 'Headphones', 'Flower clip', 'Backpack'];
+function person(c, o, cx, cy) {
+  const skin = SKIN[o.skin], hair = HAIRCOL[o.hairColor], oc = OUTCOL[o.color];
+  const pants = o.outfit === 'Suit' ? '#2F3448' : o.outfit === 'Overalls' ? '#4D73B8' : '#55607A';
+  shadow(c, cx, cy, 9, 3.5);
+  if (o.acc === 'Backpack') rr(c, cx - 9, cy - 23, 18, 13, 4, shade(oc, .7), 1.1);
+  // legs / skirt
+  const skirt = o.outfit === 'Dress' || o.outfit === 'School uniform';
+  rr(c, cx - 4.5, cy - 9, 3.6, 9, 1.5, skirt ? skin : pants, 1); rr(c, cx + 0.9, cy - 9, 3.6, 9, 1.5, skirt ? skin : pants, 1);
+  ell(c, cx - 2.8, cy, 2.8, 1.6, '#3B2F45', 0); ell(c, cx + 2.8, cy, 2.8, 1.6, '#3B2F45', 0);
+  // hood behind head
+  if (o.outfit === 'Hoodie') circ(c, cx, cy - 28, 10.5, shade(oc, .85), 1.2);
+  // back hair
+  if (o.hair === 'Long') rr(c, cx - 10, cy - 34, 20, 22, 7, hair, 1.2);
+  if (o.hair === 'Twin tails') { ell(c, cx - 11, cy - 24, 3.8, 8, hair, 1.1); ell(c, cx + 11, cy - 24, 3.8, 8, hair, 1.1); }
+  if (o.hair === 'Ponytail') ell(c, cx + 9, cy - 27, 3.6, 7, hair, 1.1);
+  // body
+  const top = { 'T-shirt': oc, 'Apron': '#FFFFFF', 'Hoodie': oc, 'School uniform': '#FFFFFF', 'Suit': '#2F3448', 'Overalls': '#FFFFFF', 'Dress': oc, 'Doctor coat': '#FFFFFF', 'Sweater': oc }[o.outfit];
+  if (o.outfit === 'Dress') poly(c, [[cx - 5, cy - 21], [cx + 5, cy - 21], [cx + 8, cy - 7], [cx - 8, cy - 7]], oc, 1.2);
+  else if (o.outfit === 'Doctor coat') poly(c, [[cx - 6, cy - 21], [cx + 6, cy - 21], [cx + 7, cy - 5], [cx - 7, cy - 5]], '#FFFFFF', 1.2);
+  else rr(c, cx - 6.5, cy - 21, 13, 13, 4.5, top, 1.2);
+  if (o.outfit === 'School uniform') { poly(c, [[cx - 6, cy - 10], [cx + 6, cy - 10], [cx + 8, cy - 4], [cx - 8, cy - 4]], '#3D4F7A', 1.1); poly(c, [[cx - 6, cy - 21], [cx + 6, cy - 21], [cx, cy - 15]], '#3D4F7A', 1); poly(c, [[cx - 2.5, cy - 16], [cx + 2.5, cy - 16], [cx, cy - 12.5]], oc, 0.8); }
+  if (o.outfit === 'Apron') rr(c, cx - 4.5, cy - 18, 9, 11, 2, oc, 1);
+  if (o.outfit === 'Overalls') { rr(c, cx - 5, cy - 16, 10, 8, 2, '#4D73B8', 1); line(c, [cx - 3.5, cy - 16], [cx - 4, cy - 21], '#4D73B8', 1.6); line(c, [cx + 3.5, cy - 16], [cx + 4, cy - 21], '#4D73B8', 1.6); }
+  if (o.outfit === 'Suit') { poly(c, [[cx - 3, cy - 21], [cx + 3, cy - 21], [cx, cy - 14]], '#FFFFFF', 0); poly(c, [[cx - 1, cy - 19], [cx + 1, cy - 19], [cx + 1.3, cy - 13], [cx, cy - 12], [cx - 1.3, cy - 13]], oc, 0); }
+  if (o.outfit === 'Doctor coat') { line(c, [cx, cy - 20], [cx, cy - 6], 'rgba(59,47,69,.35)', 1); rr(c, cx - 5, cy - 18, 3, 3, 1, '#6FB3E8', 0); }
+  if (o.outfit === 'Hoodie') { line(c, [cx - 1.5, cy - 20], [cx - 1.5, cy - 16], '#FFFFFF', 1); line(c, [cx + 1.5, cy - 20], [cx + 1.5, cy - 16], '#FFFFFF', 1); rr(c, cx - 4, cy - 13, 8, 3.5, 1.5, shade(oc, .85), 0.8); }
+  if (o.outfit === 'Sweater') { line(c, [cx - 6, cy - 11], [cx + 6, cy - 11], 'rgba(255,255,255,.6)', 1.2); line(c, [cx - 6, cy - 14], [cx + 6, cy - 14], 'rgba(255,255,255,.6)', 1.2); }
+  // arms + hands
+  const sleeve = o.outfit === 'Overalls' || o.outfit === 'Apron' || o.outfit === 'School uniform' ? '#FFFFFF' : o.outfit === 'Dress' ? skin : top;
+  rr(c, cx - 9.5, cy - 20, 4, 9, 2, sleeve, 1); rr(c, cx + 5.5, cy - 20, 4, 9, 2, sleeve, 1);
+  circ(c, cx - 7.5, cy - 10.5, 2, skin, 0.9); circ(c, cx + 7.5, cy - 10.5, 2, skin, 0.9);
+  if (o.acc === 'Scarf') rr(c, cx - 7, cy - 23, 14, 4, 2, '#E24B4B', 1);
+  // head
+  circ(c, cx, cy - 30, 9.5, skin, 1.3);
+  // hair front
+  hairFront(c, o.hair, hair, cx, cy);
+  // face
+  const ey = cy - 29;
+  [-3.6, 3.6].forEach(dx => { ell(c, cx + dx, ey, 1.7, 2.4, '#3B2F45', 0); circ(c, cx + dx + .6, ey - .9, .7, '#FFFFFF', 0); });
+  if (OUT) { ell(c, cx - 6, cy - 26, 2, 1.1, 'rgba(242,120,140,.45)', 0); ell(c, cx + 6, cy - 26, 2, 1.1, 'rgba(242,120,140,.45)', 0); }
+  c.beginPath(); c.arc(cx, cy - 25.8, 1.6, 0.15 * Math.PI, 0.85 * Math.PI); c.strokeStyle = '#3B2F45'; c.lineWidth = 1; c.stroke();
+  // accessories
+  if (o.acc === 'Glasses') { c.lineWidth = 1; c.strokeStyle = '#3B2F45'; [-3.8, 3.8].forEach(dx => { c.beginPath(); c.arc(cx + dx, ey, 3, 0, 7); c.stroke(); }); line(c, [cx - .8, ey], [cx + .8, ey], '#3B2F45', 1); }
+  if (o.acc === 'Cap') { c.beginPath(); c.arc(cx, cy - 33, 9.8, Math.PI, 0); c.closePath(); c.fillStyle = oc; c.fill(); ink(c, 1.2); rr(c, cx - 12, cy - 34.5, 11, 3, 1.5, shade(oc, .8), 1); }
+  if (o.acc === 'Headphones') { c.beginPath(); c.arc(cx, cy - 31, 11, Math.PI * 1.05, Math.PI * 1.95); c.strokeStyle = '#3B2F45'; c.lineWidth = 2; c.stroke(); rr(c, cx - 12.5, cy - 32, 4, 7, 2, oc, 1); rr(c, cx + 8.5, cy - 32, 4, 7, 2, oc, 1); }
+  if (o.acc === 'Flower clip') { [[0, 0], [2.2, 1.5], [-2.2, 1.5], [1.4, -2], [-1.4, -2]].forEach(([dx, dy]) => circ(c, cx + 6 + dx, cy - 37 + dy, 1.6, '#F7A8C4', 0)); circ(c, cx + 6, cy - 36.5, 1, '#F2C14E', 0); }
+}
+function hairFront(c, style, col, cx, cy) {
+  const top = () => { c.beginPath(); c.arc(cx, cy - 31, 10, Math.PI * 1.02, Math.PI * 1.98); c.closePath(); c.fillStyle = col; c.fill(); ink(c, 1.2); };
+  if (style === 'Short' || style === 'Ponytail' || style === 'Bun' || style === 'Twin tails') { top(); poly(c, [[cx - 9.5, cy - 32], [cx - 2, cy - 31], [cx - 5, cy - 35]], col, 0); }
+  if (style === 'Bun') circ(c, cx, cy - 42, 4.6, col, 1.2);
+  if (style === 'Bob' || style === 'Long') { c.beginPath(); c.moveTo(cx - 10.5, cy - 24); c.lineTo(cx - 10.5, cy - 32); c.arc(cx, cy - 32, 10.5, Math.PI, 0); c.lineTo(cx + 10.5, cy - 24); c.lineTo(cx + 8, cy - 24); c.lineTo(cx + 8, cy - 31); c.lineTo(cx - 8, cy - 31); c.lineTo(cx - 8, cy - 24); c.closePath(); c.fillStyle = col; c.fill(); ink(c, 1.2); }
+  if (style === 'Spiky') { poly(c, [[cx - 10, cy - 30], [cx - 11, cy - 38], [cx - 6, cy - 36], [cx - 4, cy - 43], [cx, cy - 38], [cx + 4, cy - 43], [cx + 6, cy - 36], [cx + 11, cy - 38], [cx + 10, cy - 30], [cx + 3, cy - 33], [cx - 3, cy - 33]], col, 1.2); }
+  if (style === 'Curly') { [[-8, -33], [-4, -38], [1, -40], [6, -37], [9, -32], [-1, -35]].forEach(([dx, dy]) => circ(c, cx + dx, cy + dy, 4.4, col, 1)); }
+}
+const NAMES = ['Mei', 'Tom', 'Rosa', 'Kenji', 'Lena', 'Sam', 'Yuki', 'Omar', 'Grace', 'Leo', 'Ana', 'Ben'];
+const PRESETS = [
+  { skin: 'Warm', hair: 'Bun', hairColor: 'Black', outfit: 'Apron', color: 'Coral', acc: 'None', role: 'wants a bakery' },
+  { skin: 'Light', hair: 'Short', hairColor: 'Brown', outfit: 'Overalls', color: 'Sun', acc: 'Cap', role: 'fruit stall' },
+  { skin: 'Tan', hair: 'Curly', hairColor: 'Black', outfit: 'Sweater', color: 'Rose', acc: 'None', role: 'loves fishing' },
+  { skin: 'Light', hair: 'Spiky', hairColor: 'Blue-gray', outfit: 'Hoodie', color: 'Sky', acc: 'Headphones', role: 'student' },
+  { skin: 'Light', hair: 'Long', hairColor: 'Blonde', outfit: 'Dress', color: 'Lilac', acc: 'Flower clip', role: 'florist' },
+  { skin: 'Deep', hair: 'Short', hairColor: 'Black', outfit: 'Suit', color: 'Coral', acc: 'Glasses', role: 'town clerk' },
+  { skin: 'Light', hair: 'Twin tails', hairColor: 'Pink', outfit: 'School uniform', color: 'Rose', acc: 'Backpack', role: 'high schooler' },
+  { skin: 'Tan', hair: 'Short', hairColor: 'Black', outfit: 'Doctor coat', color: 'Sky', acc: 'Glasses', role: 'doctor' },
+  { skin: 'Warm', hair: 'Bob', hairColor: 'Chestnut', outfit: 'T-shirt', color: 'Mint', acc: 'Scarf', role: 'café owner' },
+  { skin: 'Warm', hair: 'Ponytail', hairColor: 'Brown', outfit: 'T-shirt', color: 'Navy', acc: 'Cap', role: 'mail carrier' },
+  { skin: 'Deep', hair: 'Curly', hairColor: 'Black', outfit: 'Dress', color: 'Sun', acc: 'None', role: 'teacher' },
+  { skin: 'Light', hair: 'Short', hairColor: 'White', outfit: 'Sweater', color: 'Forest', acc: 'Glasses', role: 'retired, feeds pigeons' },
+];
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const randomPerson = () => ({ skin: pick(Object.keys(SKIN)), hair: pick(HAIR), hairColor: pick(Object.keys(HAIRCOL)), outfit: pick(OUTFIT), color: pick(Object.keys(OUTCOL)), acc: Math.random() < .45 ? 'None' : pick(ACC.slice(1)) });
+
+// ---------- town map ----------
+const COLS = 24, ROWS = 21, LW = 1600, LH = 960, OX = 752, OY = 150, BASE = 22;
+const SIGHT = 6, HEARING = 10;            // radii in tiles
+const SPR = { w: 44, h: 62, fx: 22, fy: 56 }; // resident sprite box and feet position
+const state = { labels: true, senses: false };
+const B = (id, over) => Object.assign({}, BLD.find(b => b.id === id), over);
+
+function townMap() {
+  const m = Array.from({ length: ROWS }, () => Array(COLS).fill('grass'));
+  const fill = (x0, y0, x1, y1, k) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m[y][x] = k; };
+  const set = (k, pts) => pts.forEach(([x, y]) => { m[y][x] = k; });
+  set('meadow', [
+    [0, 3], [1, 4], [3, 4], [4, 2], [8, 2], [9, 4], [2, 5], [7, 5], [10, 2], [5, 3],                       // Old Town gardens
+    [15, 1], [17, 2], [20, 2], [22, 2], [23, 3], [18, 4], [19, 5], [20, 7], [22, 7],                       // Town Square green
+    [3, 11], [4, 11], [9, 11], [10, 11], [5, 12], [8, 12],                                                 // Lakeside homes
+    [0, 18], [1, 17], [9, 18], [10, 18], [6, 20], [1, 20], [5, 17],                                        // park
+    [19, 17], [20, 18], [22, 18], [22, 19], [14, 18], [14, 20], [16, 20], [21, 20], [23, 17],              // woods
+  ]);
+  fill(6, 0, 6, 7, 'path');                 // garden path from Old Town to Main Street
+  fill(8, 17, 8, 20, 'path');               // park path
+  fill(14, 5, 17, 7, 'plaza');              // Town Square
+  fill(14, 11, 20, 13, 'plaza');            // Morning market
+  fill(21, 11, 23, 13, 'dirt');             // empty lot, east
+  fill(15, 17, 17, 19, 'dirt');             // empty lot, south
+  fill(3, 18, 6, 19, 'water'); set('water', [[4, 20], [5, 20]]);
+  set('lilypads', [[4, 19], [6, 18], [5, 20]]);
+  for (const r of [8, 10, 14, 16]) fill(0, r, COLS - 1, r, 'sidewalk');
+  for (const col of [11, 13]) fill(col, 0, col, ROWS - 1, 'sidewalk');
+  fill(0, 9, COLS - 1, 9, 'road-x');        // Main Street
+  fill(0, 15, COLS - 1, 15, 'road-x');      // Lake Lane
+  fill(12, 0, 12, ROWS - 1, 'road-y');      // Elm Avenue
+  set('junction', [[12, 9], [12, 15]]);
+  set('crosswalk', [[11, 9], [13, 9]]);
+  set('manhole', [[5, 9], [18, 15]]);
+  return m;
+}
+
+const BUILDINGS = [
+  // Market Street shops, facing Main Street
+  ['cafe', 0, 6], ['bakery', 2, 6], ['bookshop', 4, 6], ['florist', 7, 6], ['noodles', 9, 6],
+  // Old Town homes
+  ['apartments', 0, 0], ['cottage', 3, 0], ['cottage', 7, 0, { wall: '#FFF3D6', roof: '#5E8FC9' }], ['apartments', 9, 0, { wall: '#F4C9C4', roof: '#E0B0AA', trim: '#B5706B' }],
+  // Town Square
+  ['townhall', 14, 3], ['clinic', 18, 6], ['school', 21, 4],
+  // Lakeside homes, facing Lake Lane
+  ['cottage', 0, 12, { roof: '#5E8FC9' }], ['apartments', 3, 12, { wall: '#CFE3D0', roof: '#B9D0BA', trim: '#6E9A78' }], ['cottage', 6, 12], ['apartments', 9, 12],
+];
+const PROPS = [
+  // Main Street, north sidewalk
+  [0, 8, 'cafetable'], [2.2, 8.2, 'sandwich'], [3.5, 8, 'streetlight'], [4.2, 8.2, 'bikerack'], [5, 8.3, 'bike'], [8.5, 8, 'streetlight'], [9.3, 8.3, 'sandwich'],
+  [14, 8, 'streetlight'], [18, 8, 'streetlight'], [20, 8, 'busstop'], [22, 8, 'recycling'], [23, 8, 'streetlight'],
+  // Main Street, south sidewalk
+  [2, 10, 'streetlight'], [5, 10, 'hydrant'], [6, 10, 'scooter'], [8, 10, 'streetlight'],
+  [15, 10, 'streetlight'], [17, 10, 'bike'], [20, 10, 'streetlight'], [21, 10, 'cone'], [22, 10, 'cone'],
+  // Lake Lane, north sidewalk
+  [2, 14, 'streetlight'], [4.5, 14, 'bench'], [7, 14, 'postbox'], [8, 14, 'streetlight'],
+  [14, 14, 'streetlight'], [16, 14, 'bikerack'], [17, 14.1, 'bike'], [19, 14, 'streetlight'], [23, 14, 'streetlight'],
+  // Lake Lane, south sidewalk
+  [2, 16, 'streetlight'], [5, 16, 'bench'], [9, 16, 'streetlight'], [10, 16, 'vending'], [14, 16, 'hydrant'], [15, 16, 'streetlight'], [18, 16, 'recycling'], [21, 16, 'streetlight'],
+  // Elm Avenue
+  [11, 4, 'streetlight'], [13, 2, 'streetlight'], [13, 12, 'streetlight'], [11, 19, 'streetlight'], [13, 19, 'streetlight'],
+  // Old Town gardens
+  [7, 3, 'bench'],
+  // Town Square plaza and playground
+  [15.5, 6, 'fountain'], [17, 5, 'noticeboard'], [14, 7, 'bench'], [17, 6, 'bench'], [21, 6, 'swing'], [23, 6.3, 'slide'],
+  // Lakeside homes
+  [2, 13, 'recycling'],
+  // Morning market
+  [15, 11, 'fruitstand'], [17, 11, 'fruitstand'], [19, 11, 'fruitstand'], [14, 13, 'cafetable'], [16, 13, 'cafetable'], [19, 13, 'cafetable'], [14, 12, 'sandwich'], [20, 12.6, 'sandwich'],
+  // empty lots
+  [22, 12, 'forsale'], [21, 13, 'cone'], [16, 18, 'forsale'],
+  // Lakeside park
+  [7, 17, 'bench'], [2, 18, 'bench'],
+];
+const PLANTS = [
+  // Old Town homes
+  [2, 0, 'tree-pine'], [5, 0, 'tree-pine'], [2, 1, 'tree-round'], [5, 1, 'tree-blossom'], [2, 2, 'flowerbed'], [5, 2, 'flowerbed'],
+  [1, 3, 'tree-round'], [9, 3, 'tree-round'], [4, 4, 'tree-blossom'], [10, 4, 'tree-blossom'], [7, 4, 'hedge'], [8, 4, 'hedge'], [0, 4, 'bush'], [3, 3, 'bush'], [1, 5, 'tree-round'], [8, 5, 'tree-round'],
+  // Town Square: pines along the back edge
+  [14, 0, 'tree-pine'], [15, 0, 'tree-pine'], [17, 0, 'tree-pine'], [18, 0, 'tree-pine'], [20, 0, 'tree-pine'], [22, 0, 'tree-pine'], [23, 0, 'tree-pine'], [19, 1, 'tree-pine'], [21, 1, 'tree-pine'],
+  [16, 1, 'tree-round'], [18, 2, 'tree-round'], [19, 3, 'tree-blossom'], [17, 4, 'bush'], [20, 4, 'tree-round'], [20, 5, 'flowerbed'], [20, 6, 'bush'],
+  // Lakeside homes
+  [0, 11, 'hedge'], [1, 11, 'hedge'], [2, 11, 'hedge'], [6, 11, 'hedge'], [7, 11, 'hedge'], [5, 11, 'tree-round'], [8, 11, 'tree-round'], [2, 12, 'flowerbed'], [5, 12, 'potted'], [8, 13, 'bush'],
+  // Morning market and the empty lot beside it
+  [20, 11, 'potted'], [23, 11, 'rock'],
+  // Lakeside park
+  [0, 17, 'tree-blossom'], [1, 19, 'tree-blossom'], [2, 20, 'tree-blossom'], [10, 19, 'tree-blossom'], [10, 17, 'tree-blossom'], [7, 20, 'tree-blossom'], [0, 20, 'tree-round'], [10, 20, 'tree-round'],
+  [3, 20, 'rock'], [7, 19, 'rock'], [3, 17, 'rock'], [9, 17, 'flowerbed'], [6, 17, 'bush'],
+  // meadow and woods
+  [18, 17, 'tree-pine'], [20, 17, 'tree-pine'], [22, 17, 'tree-pine'], [19, 18, 'tree-pine'], [21, 19, 'tree-pine'], [23, 18, 'tree-pine'], [18, 20, 'tree-pine'], [20, 20, 'tree-pine'], [22, 20, 'tree-pine'], [23, 20, 'tree-pine'],
+  [21, 18, 'tree-round'], [23, 19, 'tree-round'], [18, 19, 'tree-round'], [14, 19, 'tree-round'], [20, 19, 'bush'], [19, 20, 'rock'], [15, 20, 'bush'],
+];
+const ANIMALS = [[8.2, 3.1, 'cat-black'], [5, 13.2, 'cat-orange'], [14.1, 5.9, 'pigeons'], [16.9, 6.9, 'pigeons'], [8.9, 19.3, 'dog-shiba']];
+// who: index into PRESETS and NAMES. ai: connected to an AI model (color) or routine only (black and white).
+const RESIDENTS = [
+  { who: 0, x: 2.8, y: 8.4, ai: true },    // Mei, outside the bakery
+  { who: 4, x: 7.6, y: 8.4, ai: true },    // Lena, at the flower shop
+  { who: 5, x: 16.6, y: 7.5, ai: true },   // Sam, town clerk on the plaza
+  { who: 6, x: 22, y: 7, ai: true },       // Yuki, at the playground
+  { who: 10, x: 16.4, y: 12.2, ai: true }, // Ana, at the market
+  { who: 3, x: 8, y: 18.4, ai: true },     // Kenji, on the park path
+  { who: 8, x: 0.9, y: 8.4, ai: false },   // Grace, by the café
+  { who: 11, x: 14.8, y: 6.9, ai: false }, // Ben, feeding pigeons
+  { who: 1, x: 18.3, y: 12, ai: false },   // Tom, at the fruit stands
+  { who: 9, x: 6.2, y: 14.3, ai: false },  // Leo, by the post box
+];
+// [text, x, y, lift in px, street]
+const LABELS = [
+  ['Market Street shops', 5.5, 7, 78], ['Old Town homes', 5.5, 2.5, 20], ['Town Square', 17, 5, 30], ['Lakeside homes', 5.5, 12.5, 112],
+  ['Morning market', 17.5, 12.5, 52], ['Lakeside park', 5, 18.5, 60], ['Empty lot', 22.5, 12.5, 48], ['Empty lot', 16.5, 19.6, 0],
+  ['Main Street', 3.5, 9.5, 0, true], ['Main Street', 19.5, 9.5, 0, true], ['Lake Lane', 3.5, 15.5, 0, true], ['Lake Lane', 20.5, 15.5, 0, true],
+  ['Elm Avenue', 12.5, 3.5, 0, true], ['Elm Avenue', 12.5, 19, 0, true],
+];
+
+// Residents are drawn once onto small 2x canvases; routine-only ones are converted to luminance there.
+function sprite(o, gray) {
+  const cv = document.createElement('canvas'); cv.width = SPR.w * 2; cv.height = SPR.h * 2;
+  const c = cv.getContext('2d'); c.setTransform(2, 0, 0, 2, 0, 0); person(c, o, SPR.fx, SPR.fy);
+  if (gray) {
+    const img = c.getImageData(0, 0, cv.width, cv.height), d = img.data;
+    for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+    c.putImageData(img, 0, 0);
+  }
+  return cv;
+}
+function buildSprites() { RESIDENTS.forEach(r => { r.sprite = sprite(PRESETS[r.who], !r.ai); }); }
+const feet = r => P(r.x + .5, r.y + .5);
+
+// A circle of r tiles on the ground is a 2:1 ellipse on screen.
+function senses(c, r) {
+  const [sx, sy] = feet(r), k = Math.SQRT2 * TW / 2;
+  c.beginPath(); c.ellipse(sx, sy, SIGHT * k, SIGHT * k / 2, 0, 0, Math.PI * 2);
+  c.fillStyle = 'rgba(255,214,64,.13)'; c.fill(); c.strokeStyle = 'rgba(201,138,18,.9)'; c.lineWidth = 1.5; c.stroke();
+  c.beginPath(); c.ellipse(sx, sy, HEARING * k, HEARING * k / 2, 0, 0, Math.PI * 2);
+  c.setLineDash([8, 6]); c.strokeStyle = 'rgba(74,58,160,.8)'; c.lineWidth = 1.5; c.stroke(); c.setLineDash([]);
+}
+
+// Label pills keep their outline in both art styles so they stay readable on any tile.
+function pill(c, text, sx, sy, size, fill, col) {
+  c.font = `600 ${size}px Fredoka, sans-serif`;
+  const w = c.measureText(text).width + size * 1.5, h = size + 11;
+  rr(c, sx - w / 2, sy - h / 2, w, h, h / 2, fill, 0); c.strokeStyle = INK; c.lineWidth = 1.3; c.stroke();
+  c.fillStyle = col; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, sx, sy + 0.5);
+}
+
+function drawMap() {
+  const cv = document.getElementById('map'), c = cv.getContext('2d');
+  c.setTransform(2, 0, 0, 2, 0, 0); c.clearRect(0, 0, LW, LH);
+  c.save(); c.translate(OX, OY);
+  // plinth
+  const a = P(0, ROWS), b = P(COLS, ROWS), cc = P(COLS, 0);
+  c.save(); c.filter = 'blur(10px)'; path(c, [[a[0] + 8, a[1] + BASE + 10], [b[0] + 8, b[1] + BASE + 14], [cc[0] + 12, cc[1] + BASE + 8], b]); c.fillStyle = 'rgba(40,30,60,.28)'; c.fill(); c.restore();
+  poly(c, [a, b, U(b, -BASE), U(a, -BASE)], '#B98AD9', 1.4); poly(c, [b, cc, U(cc, -BASE), U(b, -BASE)], '#9A6FC0', 1.4);
+  // ground
+  const m = townMap();
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) { const k = m[y][x]; if (k === 'lilypads') nature(c, k, x, y); else tile(c, k, x, y); }
+  if (state.senses) RESIDENTS.forEach(r => senses(c, r));
+  // objects, back to front
+  const objs = [], blds = BUILDINGS.map(([id, x, y, over]) => { const bd = B(id, over); return { bd, x, y, x1: x + bd.w, y1: y + bd.h, d: x + y + bd.w + bd.h - 0.6 }; });
+  // a thing standing right in front of a building's left or right face is drawn after that building
+  const depth = (x, y, off) => blds.reduce((d, f) => { const px = x + .5, py = y + .5; return (px >= f.x1 || py >= f.y1) && px > f.x - .5 && py > f.y - .5 && px < f.x1 + 1.5 && py < f.y1 + 1.5 ? Math.max(d, f.d + .01) : d; }, x + y + off);
+  const add = (d, f) => objs.push({ d, f });
+  blds.forEach(f => add(f.d, () => building(c, f.bd, f.x, f.y)));
+  PROPS.forEach(([x, y, k]) => add(depth(x, y, .5), () => prop(c, k, x, y)));
+  PLANTS.forEach(([x, y, k]) => add(depth(x, y, .6), () => nature(c, k, x, y)));
+  ANIMALS.forEach(([x, y, k]) => add(depth(x, y, .5), () => animal(c, k, x, y)));
+  RESIDENTS.forEach(r => add(depth(r.x, r.y, 1.2), () => { const s = feet(r); c.drawImage(r.sprite, s[0] - SPR.fx, s[1] - SPR.fy, SPR.w, SPR.h); }));
+  objs.sort((p, q) => p.d - q.d).forEach(o => o.f());
+  // brass plate
+  c.save(); const pl = P(COLS * 0.3, ROWS); c.translate(pl[0], pl[1] + 6); c.transform(1, 0.5, 0, 1, 0, 0); rr(c, -44, 0, 88, 12, 3, '#F2C14E', 1); c.fillStyle = '#4A3516'; c.font = '700 8px Fredoka'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('AGENT TOWN', 0, 6.5); c.restore();
+  if (state.labels) {
+    LABELS.forEach(([text, x, y, lift, street]) => { const s = P(x, y); if (street) pill(c, text, s[0], s[1], 11, INK, '#FFFFFF'); else pill(c, text, s[0], s[1] - lift, 14, '#FFFFFF', INK); });
+    RESIDENTS.forEach(r => { const s = feet(r); pill(c, NAMES[r.who], s[0], s[1] - 56, 9, r.ai ? '#FFF1B8' : '#E4E2E8', INK); });
+  }
+  c.restore();
+}
+
+function drawLegend() {
+  [['lgAi', true], ['lgRoutine', false]].forEach(([id, ai]) => {
+    const cv = document.getElementById(id), c = cv.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.drawImage(RESIDENTS.find(r => r.ai === ai).sprite, 0, 0);
+  });
+}
+
+// ---------- toggles ----------
+function renderAll() { buildSprites(); drawMap(); drawLegend(); }
+function setStyle(cartoon) { OUT = cartoon; document.getElementById('stCartoon').setAttribute('aria-pressed', cartoon); document.getElementById('stClean').setAttribute('aria-pressed', !cartoon); renderAll(); }
+function bindToggle(id, key) {
+  const btn = document.getElementById(id);
+  btn.addEventListener('click', () => { state[key] = !state[key]; btn.setAttribute('aria-pressed', state[key]); drawMap(); });
+}
+document.getElementById('stCartoon').addEventListener('click', () => setStyle(true));
+document.getElementById('stClean').addEventListener('click', () => setStyle(false));
+bindToggle('tgLabels', 'labels'); bindToggle('tgSenses', 'senses');
+
+renderAll();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(renderAll);
+})();
+</script>

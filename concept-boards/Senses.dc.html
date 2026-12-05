@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How a resident senses and decides</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1200px; height: 820px; box-sizing: border-box; padding: 48px 56px; display: flex; flex-direction: column; gap: 22px; background: #F4F1EA; color: #1F2328; font-family: Inter, system-ui, sans-serif;">
+<div style="display: flex; flex-direction: column; gap: 6px;">
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 40px;">How a resident senses and decides</h1>
+<p style="margin: 0; font-size: 17px; color: #3B4148;">Every resident perceives on its own. The engine runs separately for each one, every game minute, from where that resident stands.</p>
+</div>
+<div style="display: flex; gap: 10px; align-items: stretch;">
+<div style="flex: 1; background: #FFFFFF; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 6px;"><p style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #0F766E;">1 · Sense</p><p style="margin: 0; font-size: 14px; line-height: 1.45;">Each resident has its own ranges: young Sam sees 7 tiles, old Grace 4; nosy Rosa hears farther. Walls block sight. Its own needs and mood count too.</p></div>
+<div style="align-self: center; font-size: 22px; color: #8A8F96;">→</div>
+<div style="flex: 1; background: #FFFFFF; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 6px;"><p style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #0F766E;">2 · Notice</p><p style="margin: 0; font-size: 14px; line-height: 1.45;">Personality filters what matters. A shy resident ignores a crowd; a curious one wants a closer look. Most moments pass with no reaction.</p></div>
+<div style="align-self: center; font-size: 22px; color: #8A8F96;">→</div>
+<div style="flex: 1; background: #FFFFFF; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 6px;"><p style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #0F766E;">3 · Decide</p><p style="margin: 0; font-size: 14px; line-height: 1.45;"><b>AI on:</b> the model gets personality, owner's goals, needs, what it noticed and memories, and picks an action.<br><b>AI off:</b> the routine picks.</p></div>
+<div style="align-self: center; font-size: 22px; color: #8A8F96;">→</div>
+<div style="flex: 1; background: #FFFFFF; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 6px;"><p style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #0F766E;">4 · Act</p><p style="margin: 0; font-size: 14px; line-height: 1.45;">The game checks the action is possible (shop open, enough money) and plays it out: walk, talk, buy, work, ignore.</p></div>
+<div style="align-self: center; font-size: 22px; color: #8A8F96;">→</div>
+<div style="flex: 1; background: #FFFFFF; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 6px;"><p style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #0F766E;">5 · Remember</p><p style="margin: 0; font-size: 14px; line-height: 1.45;">What happened goes into its diary and relationships, ready for the next decision.</p></div>
+</div>
+<div style="display: flex; gap: 24px; flex-grow: 1;">
+<div style="flex-grow: 1; background: #FFFFFF; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 12px;">
+<p style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 700;">Example: one minute in Mei's head</p>
+<div style="display: flex; flex-direction: column; gap: 9px; font-size: 15px; line-height: 1.45;">
+<div style="display: flex; gap: 12px;"><span style="width: 74px; flex-shrink: 0; font-weight: 600; color: #0F766E;">Sees</span><span>Tom sitting outside the café, 4 tiles away. The bakery lot has a FOR SALE sign.</span></div>
+<div style="display: flex; gap: 12px;"><span style="width: 74px; flex-shrink: 0; font-weight: 600; color: #0F766E;">Hears</span><span>Rosa laughing in the square, 8 tiles away (faint).</span></div>
+<div style="display: flex; gap: 12px;"><span style="width: 74px; flex-shrink: 0; font-weight: 600; color: #0F766E;">Feels</span><span>A bit hungry. Lonely after a long shift.</span></div>
+<div style="display: flex; gap: 12px;"><span style="width: 74px; flex-shrink: 0; font-weight: 600; color: #0F766E;">Owner's goal</span><span>"Save up for the bakery."</span></div>
+<div style="display: flex; gap: 12px;"><span style="width: 74px; flex-shrink: 0; font-weight: 600; color: #0F766E;">Decides</span><span>Sit with Tom and buy only a coffee, not a cake. Ask him who owns the lot.</span></div>
+</div>
+</div>
+<div style="width: 340px; background: #1F2328; color: #F4F1EA; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 12px;">
+<p style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 700;">My suggestions</p>
+<p style="margin: 0; font-size: 14px; line-height: 1.5;"><b style="color: #9FD8CF;">Pick from a menu.</b> The AI chooses from a fixed list of actions instead of inventing them. The town stays consistent and cheats are impossible.</p>
+<p style="margin: 0; font-size: 14px; line-height: 1.5;"><b style="color: #9FD8CF;">Ask the AI only when it matters.</b> Simple rules handle routine moments; the AI is called for new people, events and choices. That keeps each player's key costs low.</p>
+<p style="margin: 0; font-size: 14px; line-height: 1.5;"><b style="color: #9FD8CF;">No shared knowledge.</b> Two residents on the same street notice different things. News only spreads when someone sees, hears or is told.</p>
+<p style="margin: 0; font-size: 14px; line-height: 1.5;"><b style="color: #9FD8CF;">Same senses for both.</b> The routine and the AI read the same perception list, so switching between them is seamless.</p>
+</div>
+</div>
+</div>
+</x-dc>
+</body>
+</html>

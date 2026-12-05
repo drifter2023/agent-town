@@ -1,0 +1,81 @@
+<title>Agent Town Studio</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: a short hub. Title and one-line status, then a card grid of every design piece, then decisions and open questions. */
+:root{
+  --bg:#F3F0FA; --surface:#FFFFFF; --fg:#2A2433; --muted:#635C70; --line:#DDD6EA;
+  --accent:#6A4FC9; --chip:#ECE6FA; --chip-fg:#4A3A8F; --ok:#2E7D4F; --ok-bg:#E3F3E9; --wait:#8A5A00; --wait-bg:#FBF0D9;
+  --font-display:'Fredoka','Trebuchet MS',system-ui,sans-serif; --font-body:Inter,system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#17141D; --surface:#221E2A; --fg:#EEEAF5; --muted:#ADA6BB; --line:#3A3446;
+  --accent:#B4A2F2; --chip:#2F2840; --chip-fg:#D6CCFA; --ok:#8FD9AE; --ok-bg:#1E3328; --wait:#F2C46B; --wait-bg:#3A2F17; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#17141D; --surface:#221E2A; --fg:#EEEAF5; --muted:#ADA6BB; --line:#3A3446;
+  --accent:#B4A2F2; --chip:#2F2840; --chip-fg:#D6CCFA; --ok:#8FD9AE; --ok-bg:#1E3328; --wait:#F2C46B; --wait-bg:#3A2F17; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.5;margin:0}
+.wrap{max-width:1040px;margin:0 auto;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:28px}
+h1{margin:0;font-family:var(--font-display);font-weight:700;font-size:40px;line-height:1.1}
+.lede{margin:8px 0 0;color:var(--muted);max-width:60ch}
+h2{margin:0 0 12px;font-family:var(--font-display);font-weight:600;font-size:22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+a.card{display:flex;flex-direction:column;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:18px;color:inherit;text-decoration:none;min-height:150px;transition:border-color .15s,transform .15s}
+a.card:hover{border-color:var(--accent);transform:translateY(-2px)}
+a.card:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.tag{align-self:flex-start;font-size:12px;font-weight:600;background:var(--chip);color:var(--chip-fg);border-radius:999px;padding:2px 10px}
+.card strong{font-family:var(--font-display);font-weight:600;font-size:19px}
+.card p{margin:0;color:var(--muted);font-size:14px}
+.qs{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:18px 22px}
+.qs ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:14px}
+.qs b{font-weight:600}
+.ans{display:block;margin-top:4px;color:var(--muted)}
+.st{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:1px 9px;margin-right:6px}
+.st.ok{background:var(--ok-bg);color:var(--ok)}
+.st.wait{background:var(--wait-bg);color:var(--wait)}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Agent Town Studio</h1>
+    <p class="lede">Every design piece for Agent Town in one place: the map, the art kit, the concept boards, the engine design and the playable prototype.</p>
+  </header>
+
+  <section>
+    <h2>Design pieces</h2>
+    <div class="grid">
+      <a class="card" href="https://claude.ai/artifact/4hYNPwAysQyUXxWL9njM4M" target="_blank" rel="noopener"><span class="tag">Map</span><strong>World map</strong><p>The whole town filled in: all 51 zones with terrain, roads, buildings and residents. Drag, zoom and tap a zone.</p></a>
+      <a class="card" href="https://claude.ai/artifact/QYXJ1uonjQwcn92Ap96aQM" target="_blank" rel="noopener"><span class="tag">Art</span><strong>Zone kit</strong><p>134 pieces made for each kind of area, from mountain cabins and a lighthouse to an oasis, a barn and a hospital helipad.</p></a>
+      <a class="card" href="https://claude.ai/artifact/72FAnw1bEaHcwcge1c4pqS" target="_blank" rel="noopener"><span class="tag">Map</span><strong>Zone map</strong><p>The whole town on one plain plan: mountains, lake, bay, desert, farmland, and labeled zones for shops, homes, services and lots for sale.</p></a>
+      <a class="card" href="https://claude.ai/artifact/AcA5PrYCYUNDdpEciU9fub" target="_blank" rel="noopener"><span class="tag">Art</span><strong>Art kit</strong><p>Buildings, ground tiles, plants, street objects, people and animal residents with outfits, plus sample blocks.</p></a>
+      <a class="card" href="https://claude.ai/artifact/LfM6i7taF9Z3VkD5EmA8AZ" target="_blank" rel="noopener"><span class="tag">Doc</span><strong>Engine and game logic</strong><p>How the town runs: tick loop, per-resident senses, routine and AI brains, actions, talk, economy, keys, cost and a roadmap.</p></a>
+      <a class="card" href="https://claude.ai/artifact/ChvjoPPX7aBqBotADKcVfC" target="_blank" rel="noopener"><span class="tag">Boards</span><strong>Concept boards</strong><p>Six boards from the first idea to owning a resident and how it senses and decides.</p></a>
+      <a class="card" href="https://claude.ai/artifact/NHKCZPaRoSToroS24GiJTZ" target="_blank" rel="noopener"><span class="tag">Playable</span><strong>Prototype v2</strong><p>Own one resident and guide it with wishes, sliders and whispers, talk to neighbors, watch it live on its routine or AI brain, and read the recap when you come back.</p></a>
+      <a class="card" href="https://claude.ai/artifact/Ry73qd6mZ2qUKQQVC8jf7c" target="_blank" rel="noopener"><span class="tag">Map</span><strong>Block close-up</strong><p>A detailed isometric view of a few blocks, with residents in color or black and white and their sight and hearing.</p></a>
+    </div>
+  </section>
+
+  <section>
+    <h2>Design questions</h2>
+    <div class="qs">
+      <ol>
+        <li><b>Is there a goal to the game?</b> A win condition or a task players must finish?
+          <span class="ans"><span class="st ok">Decided</span>No. Players drop in whenever they like, look at how their resident is doing, and do whatever they enjoy.</span></li>
+        <li><b>How does the player talk?</b> Whisper only to your own resident, or also chat with other residents?
+          <span class="ans"><span class="st ok">Decided</span>Players can also talk to other residents, not only their own.</span></li>
+        <li><b>Where does the AI key live?</b> On the server, encrypted, or only in your browser?
+          <span class="ans"><span class="st ok">Decided</span>On the server, encrypted, so your resident stays in color while you're away.</span></li>
+        <li><b>Do wishes and sliders stay?</b> With no game goal, can your own resident still take wishes from you, plus four leaning sliders (like shy to outgoing)?
+          <span class="ans"><span class="st ok">Decided</span>Yes. A wish never forces your resident. It takes the wish to heart, keeps it in mind and remembers it until it gets done.</span></li>
+        <li><b>How fast is a game day?</b> Four real hours, faster, or one real day?
+          <span class="ans"><span class="st ok">Decided</span>One game day every 5 real hours. 4 hours divides 24 evenly, so a daily visit at the same time would always show the same hour; with 5, each visit lands at a different time of day. Every return opens with a short "while you were away" recap: what your resident did, who it met and progress on your wishes.</span></li>
+        <li><b>What can the player see?</b> The whole town, or only what your resident sees and hears?
+          <span class="ans"><span class="st ok">Decided</span>By default, the view follows your own resident.</span></li>
+        <li><b>Which languages?</b> English only, or more?
+          <span class="ans"><span class="st ok">Decided</span>English and Simplified Chinese first, with room for more. An "EN | 中文" toggle sits in the top bar next to the clock and switches everything at once. Your resident's thoughts, diary and recap follow your language, residents answer in the language you type in, and the town itself stores facts, not words, so gossip still crosses languages.</span></li>
+      </ol>
+    </div>
+  </section>
+</div>

@@ -1,0 +1,54 @@
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Agent Town World Map</h1>
+      <p class="lede">The whole town as it looks in the game: every zone of the plan filled in with buildings, streets, nature and a few residents.</p>
+    </div>
+    <div class="bar">
+      <div class="toggle" role="group" aria-label="Map layers">
+        <button id="tLabels" type="button" aria-pressed="true">Labels</button>
+        <button id="tGrid" type="button" aria-pressed="false">Grid</button>
+      </div>
+      <div class="toggle" role="group" aria-label="Drawing style">
+        <button id="stCartoon" type="button" aria-pressed="true">Cartoon</button>
+        <button id="stClean" type="button" aria-pressed="false">Clean</button>
+      </div>
+    </div>
+  </header>
+
+  <section aria-label="Map">
+    <div class="mapbar">
+      <p class="sec-note">Drag to move, scroll or pinch to zoom, tap a place to see what it is.</p>
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button id="zOut" type="button" aria-label="Zoom out">&minus;</button>
+        <button id="zFit" type="button">Fit</button>
+        <button id="zIn" type="button" aria-label="Zoom in">+</button>
+        <span id="zPct" class="count" aria-live="polite">100%</span>
+      </div>
+    </div>
+    <div class="stage" id="stage" tabindex="0" role="application" aria-label="Agent Town world map. Arrow keys move the view, plus and minus zoom.">
+      <canvas id="map"></canvas>
+      <canvas id="mini" class="mini" role="img" aria-label="Small map of the whole town with the visible area outlined"></canvas>
+      <div id="status" class="status" aria-live="polite"></div>
+      <div id="card" class="card" hidden>
+        <button id="cardX" class="x" type="button" aria-label="Close">&times;</button>
+        <div class="kind"><span id="cardSw" class="sw"></span><span id="cardKind"></span></div>
+        <h3 id="cardName"></h3>
+        <p id="cardOwn" class="own"></p>
+        <p id="cardUse"></p>
+        <p id="cardMeta" class="meta"></p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Places</h2><span class="count" id="nZones"></span></div>
+    <p class="sec-note">Pick a place to fly there.</p>
+    <div class="index" id="index"></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Map facts</h2></div>
+    <dl class="facts" id="facts"></dl>
+  </section>
+</div>
