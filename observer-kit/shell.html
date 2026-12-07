@@ -1,0 +1,66 @@
+<main class="stage" id="stage"><canvas id="map" tabindex="0" role="application" data-i18n-aria="ob.mapAria" aria-label="Live town map"></canvas></main>
+
+<div class="hud" id="hud">
+  <div class="side left">
+    <header class="sheet plate">
+      <div class="plate-top">
+        <h1 id="townName">Agent Town</h1>
+        <span class="live" id="live"><i></i><span id="liveText" data-i18n="ob.live">Live</span></span>
+      </div>
+      <time class="clock" id="clock" aria-live="off">Day 1, 6:00 AM</time>
+      <div class="daybar" id="dayBar" role="img" data-i18n-aria="ob.dayAria" aria-label="Time of day"><i id="dayNow"></i></div>
+      <p class="rate" id="rate" data-i18n="ob.rate" data-i18n-title="ob.rateTitle">1 town minute = 1 real second</p>
+    </header>
+
+    <section class="sheet roster" id="roster" aria-labelledby="rosterTitle">
+      <div class="sheet-head">
+        <h2 id="rosterTitle" data-i18n="ob.residents">Residents</h2>
+        <p class="sub" id="tally"></p>
+      </div>
+      <ul class="people" id="people"></ul>
+      <button type="button" class="free" id="freeCam" aria-pressed="true"><span data-i18n="ob.free">Free camera</span><small id="freeNote"></small></button>
+    </section>
+  </div>
+
+  <div class="side right">
+    <div class="sheet mini-box" id="miniBox"><canvas id="mini" role="img" data-i18n-aria="ob.miniAria" aria-label="Town minimap"></canvas></div>
+    <section class="sheet book" id="book" aria-labelledby="tabTown">
+      <div class="tabs" role="group" data-i18n-aria="ob.bookTabs" aria-label="Whose history to read">
+        <button type="button" id="tabTown" aria-pressed="true" data-i18n="ob.town">Town history</button>
+        <button type="button" id="tabWho" aria-pressed="false" hidden></button>
+      </div>
+      <div class="scroll" id="bookScroll">
+        <div class="who" id="who" hidden></div>
+        <div class="filters" id="filters" role="group" data-i18n-aria="ob.f.aria" aria-label="Show only"></div>
+        <ol class="events" id="events"></ol>
+        <button type="button" class="more" id="more" data-i18n="ob.more" hidden>Show earlier entries</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="dock">
+    <div class="sheet chase" id="chase" hidden>
+      <span class="chase-dot" id="chaseDot"></span>
+      <span class="chase-text"><b id="chaseName"></b><span id="chaseAct"></span></span>
+      <button type="button" id="chaseStop"></button>
+    </div>
+    <div class="sheet bar" role="toolbar" data-i18n-aria="ob.view" aria-label="View">
+      <div class="set phone-only">
+        <button type="button" id="openRoster" aria-pressed="false" data-i18n="ob.residents">Residents</button>
+        <button type="button" id="openBook" aria-pressed="false" data-i18n="ob.history">History</button>
+      </div>
+      <div class="set">
+        <button type="button" id="zoomOut" class="sq" data-i18n-aria="ob.zoomOut" aria-label="Zoom out">&minus;</button>
+        <span class="pct" id="zoomPct">100%</span>
+        <button type="button" id="zoomIn" class="sq" data-i18n-aria="ob.zoomIn" aria-label="Zoom in">+</button>
+        <button type="button" id="zoomFit" data-i18n="ob.fit">Whole town</button>
+      </div>
+      <div class="set" id="lookSet" role="group" data-i18n-aria="ob.look" aria-label="Look"><!--LOOK--></div>
+      <div class="set wide-only">
+        <button type="button" id="hidePanels" aria-pressed="false" data-i18n="ob.hide" data-i18n-title="ob.hideTitle">Hide panels</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>

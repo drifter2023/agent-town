@@ -1,8 +1,7 @@
 
 // ---------- drawing: scalable 1/8 base + 512x512 LRU raster-tile cache, 8-bit mode, camera & minimap ----------
-const cv = $('cv'), ctx = cv.getContext('2d');
+const cv = $('map'), ctx = cv.getContext('2d');
 const mini = $('mini'), mctx = mini && mini.getContext ? mini.getContext('2d') : null;
-const worldStage = $('worldStage');
 const WX0 = -ROWS * 32 - 64, WX1 = COLS * 32 + 64, WY0 = -340, WY1 = (COLS + ROWS) * 16 + 64, WORLD_W = WX1 - WX0, WORLD_H = WY1 - WY0;
 const TILE_SZ = 512, LEVELS = [0.25, 0.5, 1, 2], PIXEL_LEVELS = [0.25, 0.5], BS = 0.125, ZMAX = 1.4, DEFAULT_ZOOM = 0.85;
 const PIXEL_KEY = 'agent-town-pixel', PX_SCALE = 0.5;
@@ -11,9 +10,10 @@ const perfNow = () => (typeof performance !== 'undefined' && performance.now ? p
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 let pixelMode = false, pixelRingCv = null;
 let view = { w: 760, h: 500, k: 1 };
-let cam = { x: 0, y: 0, z: DEFAULT_ZOOM, follow: true, anim: null, init: false };
+let cam = { x: 0, y: 0, z: DEFAULT_ZOOM, anim: null, chase: null, init: false };
+let labelsOn = true, UI = null;
 let moving = 0;
-const sprites = {}, occCache = new Map(), ui = { pub: null, sig: {}, starter: 'mei', resetArmed: 0 };
+const sprites = {}, occCache = new Map();
 
 function initialPixel() {
   try { return localStorage.getItem(PIXEL_KEY) === '1'; } catch (e) { return false; }
@@ -52,7 +52,7 @@ function applyPixelUI() {
   if (btn) { btn.hidden = !pa; btn.setAttribute('aria-pressed', String(pixelMode)); }
   cv.className = pixelMode ? 'pixelated' : '';
   if (cv.style) cv.style.imageRendering = pixelMode ? 'pixelated' : '';
-  if (mini) { mini.className = pixelMode ? 'mini pixelated' : 'mini'; if (mini.style) mini.style.imageRendering = pixelMode ? 'pixelated' : ''; }
+  if (mini) { mini.className = pixelMode ? 'pixelated' : ''; if (mini.style) mini.style.imageRendering = pixelMode ? 'pixelated' : ''; }
   ctx.imageSmoothingEnabled = !pixelMode;
 }
 function setPixel(on, remember) {
@@ -62,8 +62,7 @@ function setPixel(on, remember) {
   invalidatePixelCaches();
   applyPixelUI();
   rebuildGround();
-  if (S) { draw(perfNow()); uiDirty = true; }
-  else showStart();
+  if (S && UI) { draw(perfNow()); UI.refresh(); }
 }
 
 // --- 1/8-scale base canvas (whole world silhouette + minimap source, refined in idle slices) ---
@@ -177,77 +176,63 @@ function workTiles(now) {
   }
 }
 
-// --- camera helpers ---
-function fitZoom() { return Math.min(view.w / WORLD_W, view.h / WORLD_H); }
-function zmin() { return Math.min(0.08, fitZoom() * 0.9); }
+// --- camera: the one thing a viewer can move ---
+const insets = () => (UI ? UI.insets() : { l: 0, r: 0, t: 0, b: 0 });
+let edge = { l: 0, r: 0, t: 0, b: 0 }; // screen edges covered by panels, refreshed when the layout changes
+const offX = () => (edge.l - edge.r) / 2, offY = () => (edge.t - edge.b) / 2; // from the middle of the window to the middle of the visible map
+function fitZoom() { return Math.min((view.w - edge.l - edge.r) / WORLD_W, (view.h - edge.t - edge.b) / WORLD_H); }
+function zmin() { return Math.max(0.02, Math.min(0.08, fitZoom() * 0.9)); }
 function clampCam() {
   cam.z = clamp(cam.z, zmin(), ZMAX);
-  cam.x = clamp(cam.x, WX0, WX1);
-  cam.y = clamp(cam.y, WY0, WY1);
+  cam.x = clamp(cam.x, WX0 - edge.l / cam.z, WX1 + edge.r / cam.z);
+  cam.y = clamp(cam.y, WY0, WY1 + edge.b / cam.z);
   if (S) S.zoom = cam.z;
 }
 const wxAt = px => (px - view.w / 2) / cam.z + cam.x;
 const wyAt = py => (py - view.h / 2) / cam.z + cam.y;
-function setView(x, y, z, follow) {
-  cam.anim = null;
-  cam.x = x; cam.y = y;
-  if (z != null) cam.z = z;
-  if (follow != null) cam.follow = !!follow;
-  clampCam();
-  moving = perfNow();
-  syncFollowBtn();
-}
+const toScreen = (wx, wy) => [(wx - cam.x) * cam.z + view.w / 2, (wy - cam.y) * cam.z + view.h / 2];
+const ease = f => f * f * (3 - 2 * f), mixLog = (a, b, e) => Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * e);
+function setView(x, y, z) { cam.anim = null; cam.x = x; cam.y = y; if (z != null) cam.z = z; clampCam(); moving = perfNow(); }
 function zoomAt(px, py, factor) {
   const wx = wxAt(px), wy = wyAt(py);
   cam.z = clamp(cam.z * factor, zmin(), ZMAX);
-  cam.x = wx - (px - view.w / 2) / cam.z;
-  cam.y = wy - (py - view.h / 2) / cam.z;
+  cam.x = wx - (px - view.w / 2) / cam.z; cam.y = wy - (py - view.h / 2) / cam.z;
+  clampCam(); moving = perfNow();
+}
+function flyTo(wx, wy, z, dur) { // glide until (wx, wy) sits in the middle of the visible map
+  const put = e => { cam.z = e.z; cam.x = e.x - offX() / e.z; cam.y = e.y - offY() / e.z; clampCam(); };
+  if (reduceMotion()) { cam.anim = null; put({ x: wx, y: wy, z }); return; }
+  const a = { x: cam.x + offX() / cam.z, y: cam.y + offY() / cam.z, z: cam.z }, t0 = perfNow();
+  cam.anim = now => { const f = Math.min(1, (now - t0) / (dur || 420)), e = ease(Math.max(0, f)); put({ x: a.x + (wx - a.x) * e, y: a.y + (wy - a.y) * e, z: mixLog(a.z, z, e) }); moving = now; if (f >= 1) cam.anim = null; };
+}
+function zoomBy(f) { const z = clamp(cam.z * f, zmin(), ZMAX); if (cam.chase) { cam.chase.z = z; cam.chase.from = { x: cam.x, y: cam.y, z: cam.z }; cam.chase.t0 = perfNow(); cam.chase.dur = 260; } else flyTo(cam.x + offX() / cam.z, cam.y + offY() / cam.z, z, 260); }
+function fitWorld() { flyTo((WX0 + WX1) / 2, (WY0 + WY1) / 2, fitZoom(), 600); }
+function chase(id) { // follow a resident: glide over first, then keep it in the middle
+  cam.anim = null;
+  cam.chase = id ? { id, z: cam.z < 0.6 ? DEFAULT_ZOOM : cam.z, from: { x: cam.x, y: cam.y, z: cam.z }, t0: perfNow(), dur: reduceMotion() ? 1 : 900 } : null;
+}
+let lastDraw = 0;
+function moveCam(now) {
+  const dt = Math.min(0.1, Math.max(0, (now - lastDraw) / 1000)); lastDraw = now;
+  if (cam.anim) { cam.anim(now); return; }
+  const c = cam.chase; if (!c) return;
+  const r = S.res[c.id], p = P(r.fx + 0.5, r.fy + 0.5), at = z => [p[0] - offX() / z, p[1] - 24 - offY() / z], f = (now - c.t0) / c.dur;
+  if (f < 1) { const e = ease(Math.max(0, f)), z = mixLog(c.from.z, c.z, e), q = at(z); cam.z = z; cam.x = c.from.x + (q[0] - c.from.x) * e; cam.y = c.from.y + (q[1] - c.from.y) * e; moving = now; }
+  else { const k = 1 - Math.exp(-dt * 9), q = at(cam.z); cam.x += (q[0] - cam.x) * k; cam.y += (q[1] - cam.y) * k; }
   clampCam();
-  moving = perfNow();
-}
-function flyTo(x, y, z, followAfter) {
-  if (reduceMotion()) { setView(x, y, z, followAfter); return; }
-  const a = { x: cam.x, y: cam.y, z: cam.z }, t0 = perfNow(), dur = 320;
-  cam.anim = now => {
-    const f = Math.min(1, (now - t0) / dur), e = f * f * (3 - 2 * f);
-    cam.x = a.x + (x - a.x) * e;
-    cam.y = a.y + (y - a.y) * e;
-    cam.z = Math.exp(Math.log(Math.max(0.01, a.z)) + (Math.log(Math.max(0.01, z)) - Math.log(Math.max(0.01, a.z))) * e);
-    clampCam();
-    moving = now;
-    if (f >= 1) { cam.anim = null; if (followAfter != null) { cam.follow = !!followAfter; syncFollowBtn(); } }
-  };
-}
-function recenter(resetZoom) {
-  if (!S) return;
-  const me = owner(), tp = P(me.fx + 0.5, me.fy + 0.5);
-  const targetZ = (resetZoom || cam.z < 0.45) ? DEFAULT_ZOOM : cam.z;
-  cam.follow = true;
-  syncFollowBtn();
-  flyTo(tp[0], tp[1] - 24, targetZ, true);
-}
-function fitWorld() {
-  cam.follow = false;
-  syncFollowBtn();
-  flyTo((WX0 + WX1) / 2, (WY0 + WY1) / 2, fitZoom(), false);
-}
-function syncFollowBtn() {
-  const b = $('followBtn');
-  if (b) b.setAttribute('aria-pressed', String(!!cam.follow));
 }
 
 function resize() {
-  const w = cv.clientWidth || 760, h = cv.clientHeight || 500, k = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+  const w = cv.clientWidth || 1280, h = cv.clientHeight || 800, k = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
   if (cv.width !== Math.round(w * k) || cv.height !== Math.round(h * k)) { cv.width = Math.round(w * k); cv.height = Math.round(h * k); }
   view = { w, h, k };
   if (mini) {
-    const mw = mini.clientWidth || 176, mh = Math.max(40, Math.round(mw * WORLD_H / WORLD_W));
+    const mw = mini.clientWidth || 320, mh = Math.max(40, Math.round(mw * WORLD_H / WORLD_W));
     if (mini.style) mini.style.height = mh + 'px';
     const bw = Math.round(mw * k), bh = Math.round(mh * k);
     if (mini.width !== bw || mini.height !== bh) { mini.width = bw; mini.height = bh; }
   }
-  tileCap = Math.max(48, Math.min(160, Math.ceil((cv.width / TILE_SZ + 2) * (cv.height / TILE_SZ + 2) * 2.5)));
-  clampCam();
+  tileCap = Math.max(64, Math.min(200, Math.ceil((cv.width / TILE_SZ + 2) * (cv.height / TILE_SZ + 2) * 2.5)));
 }
 
 function spriteFor(r, color, s) {
@@ -286,7 +271,6 @@ function bakePixelOcc(o) {
 }
 
 function nightAmt() { const h = S.t % 1440 / 60; return h >= 18 ? Math.min(1, (h - 18) / 3) : h < 5 ? 1 : h < 6.5 ? 1 - (h - 5) / 1.5 : 0; }
-const nightMult = () => (S && all().every(r => r.inside) && S.speed < 60) ? 6 : 1;
 function pill(text, x, y, bg, fg, size, bold, placed) {
   ctx.font = `${bold ? 700 : 600} ${size}px ${bold ? FONT_D : FONT_B}`;
   const w = ctx.measureText(text).width + 12, hh = size + 7, l = x - w / 2, top = y - hh / 2;
@@ -313,46 +297,33 @@ const hitBB = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
 
 function drawMinimap() {
   if (!mini || !mctx) return;
-  const mw = mini.width, mh = mini.height, k = view.k;
+  const mw = mini.width, mh = mini.height, k = view.k, on = UI && UI.following;
   mctx.setTransform(1, 0, 0, 1, 0, 0);
   mctx.imageSmoothingEnabled = !pixelMode;
   mctx.fillStyle = pixelMode ? '#A8CCFF' : '#BFD9E6';
   mctx.fillRect(0, 0, mw, mh);
   if (baseReady) mctx.drawImage(baseCv, 0, 0, mw, mh);
-  const me = owner();
-  for (const r of all()) {
-    const p = P(r.fx + 0.5, r.fy + 0.5);
-    const mx = (p[0] - WX0) / WORLD_W * mw, my = (p[1] - WY0) / WORLD_H * mh;
-    const isMe = r === me, rad = (isMe ? 3.5 : 2.1) * k;
-    mctx.beginPath(); mctx.arc(mx, my, rad, 0, Math.PI * 2);
-    mctx.fillStyle = isMe ? '#F2C14E' : (r.inside ? 'rgba(255,255,255,.65)' : '#E2564B');
-    mctx.fill();
-    mctx.lineWidth = (isMe ? 1.4 : 0.9) * k;
-    mctx.strokeStyle = isMe ? '#202421' : '#FFFFFF';
-    mctx.stroke();
+  const x0 = wxAt(edge.l), y0 = wyAt(edge.t), rx = (x0 - WX0) / WORLD_W * mw, ry = (y0 - WY0) / WORLD_H * mh;
+  const rw = (view.w - edge.l - edge.r) / cam.z / WORLD_W * mw, rh = (view.h - edge.t - edge.b) / cam.z / WORLD_H * mh;
+  mctx.lineWidth = 3.5 * k; mctx.strokeStyle = '#3B2F45'; mctx.strokeRect(rx, ry, rw, rh);
+  mctx.lineWidth = 1.5 * k; mctx.strokeStyle = '#FFFFFF'; mctx.strokeRect(rx, ry, rw, rh);
+  for (const r of all().sort((a, b) => (a.id === on) - (b.id === on))) {
+    const p = P(r.fx + 0.5, r.fy + 0.5), mx = (p[0] - WX0) / WORLD_W * mw, my = (p[1] - WY0) / WORLD_H * mh, me = r.id === on;
+    mctx.beginPath(); mctx.arc(mx, my, (me ? 5.5 : 3.6) * k, 0, Math.PI * 2);
+    mctx.fillStyle = me ? '#F2C14E' : DEF[r.id].color; mctx.fill();
+    mctx.lineWidth = 1.4 * k; mctx.strokeStyle = '#2C2338'; mctx.stroke();
   }
-  const rx = (wxAt(0) - WX0) / WORLD_W * mw, ry = (wyAt(0) - WY0) / WORLD_H * mh;
-  const rw = (view.w / cam.z) / WORLD_W * mw, rh = (view.h / cam.z) / WORLD_H * mh;
-  mctx.lineWidth = 2 * k; mctx.strokeStyle = '#FFFFFF'; mctx.strokeRect(rx, ry, rw, rh);
-  mctx.lineWidth = 1 * k; mctx.strokeStyle = '#E2564B'; mctx.strokeRect(rx, ry, rw, rh);
 }
 
 function draw(now) {
   resize();
   if (!baseReady) baseFlat();
-  const { w, h, k } = view, me = owner(), tp = P(me.fx + 0.5, me.fy + 0.5);
-  if (!cam.init) {
-    cam.x = tp[0]; cam.y = tp[1] - 24;
-    cam.z = (typeof S.zoom === 'number' && S.zoom > 0.04 && S.zoom <= ZMAX) ? S.zoom : DEFAULT_ZOOM;
-    cam.follow = true; cam.init = true; clampCam(); syncFollowBtn();
+  if (!cam.init) { // the opening view: the middle of town
+    cam.init = true; cam.z = (typeof S.zoom === 'number' && S.zoom >= 0.3 && S.zoom <= ZMAX) ? S.zoom : DEFAULT_ZOOM;
+    const c = P(126, 92); cam.x = c[0] - offX() / cam.z; cam.y = c[1] - offY() / cam.z; clampCam();
   }
-  if (cam.anim) cam.anim(now);
-  else if (cam.follow) {
-    cam.x += (tp[0] - cam.x) * 0.14;
-    cam.y += (tp[1] - 24 - cam.y) * 0.14;
-    clampCam();
-  }
-  const z = cam.z, s = k * z, cw = cv.width, chh = cv.height;
+  moveCam(now);
+  const { w, h, k } = view, z = cam.z, s = k * z, cw = cv.width, chh = cv.height, fid = UI ? UI.following : null;
   ctx.imageSmoothingEnabled = !pixelMode;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = pixelMode ? '#A8CCFF' : '#BFD9E6';
@@ -392,28 +363,24 @@ function draw(now) {
     wantedTiles.sort((a, b) => a[4] - b[4]);
   }
 
-  // 2. World-space sight/hearing rings + live residents + occluding static objects
+  // 2. What the cursor points at, live residents, and the objects that stand in front of them
   const tx = pixelMode ? Math.round(cw / 2 - cam.x * s) : (cw / 2 - cam.x * s);
   const ty = pixelMode ? Math.round(chh / 2 - cam.y * s) : (chh / 2 - cam.y * s);
   ctx.setTransform(s, 0, 0, s, tx, ty);
   ctx.imageSmoothingEnabled = !pixelMode;
-  if (S.rings && !me.inside) {
-    const ring = (R, fillC, strokeC, dash, lw) => {
-      ctx.beginPath(); ctx.ellipse(tp[0], tp[1], R * 32 * Math.SQRT2, R * 16 * Math.SQRT2, 0, 0, Math.PI * 2);
-      if (fillC) { ctx.fillStyle = fillC; ctx.fill(); }
-      ctx.setLineDash(dash); ctx.lineWidth = lw; ctx.strokeStyle = strokeC; ctx.stroke(); ctx.setLineDash([]);
-    };
-    ring(14 * hearOf(me) / 10, null, 'rgba(60,90,160,.35)', [3, 7], 1.5);
-    ring(talkRange(me), 'rgba(90,140,230,.08)', 'rgba(50,90,190,.8)', [8, 6], 2);
-    ring(sightOf(me), 'rgba(255,220,90,.14)', 'rgba(200,140,20,.9)', [], 2);
+  const ho = UI && UI.hover && UI.hover.object;
+  if (ho) {
+    const q = TownLens.footprint(ho); ctx.lineJoin = ctx.lineCap = 'round'; ctx.beginPath(); // around an object; along the two front walls of a building
+    if (TownLens.isBuilding(ho)) { ctx.moveTo(...q[3]); ctx.lineTo(...q[2]); ctx.lineTo(...q[1]); } else { ctx.moveTo(...q[0]); for (const c of [q[1], q[2], q[3]]) ctx.lineTo(...c); ctx.closePath(); }
+    ctx.lineWidth = 5 / z; ctx.strokeStyle = '#2C2338'; ctx.stroke(); ctx.lineWidth = 2.5 / z; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
   }
-
   const hw = w / 2 / z + 150, hh = h / 2 / z + 170;
   const shown = [], drawList = [], occSeen = new Set();
   for (const r of all()) {
-    if (r.inside) { r._sx = -999; continue; }
+    r._sx = -999;
+    if (r.inside) continue;
     const p = P(r.fx + 0.5, r.fy + 0.5);
-    if (Math.abs(p[0] - cam.x) > hw || Math.abs(p[1] - cam.y) > hh) { r._sx = -999; continue; }
+    if (Math.abs(p[0] - cam.x) > hw || Math.abs(p[1] - cam.y) > hh) continue;
     const st = brainStatus(r), color = st.color;
     const rawBob = r.path.length && !r.conv ? Math.abs(Math.sin(now / 110 + r.x)) * 2 : 0;
     const bob = pixelMode ? Math.round(rawBob / 2) * 2 : rawBob;
@@ -422,9 +389,9 @@ function draw(now) {
     drawList.push({
       d: rd, s: 1e9,
       f: c => {
-        if (r === me) {
+        if (r.id === fid) {
           if (pixelMode && getPA()) c.drawImage(getPixelRing(), rx - 20, ry - 12, 40, 24);
-          else { c.beginPath(); c.ellipse(p[0], p[1], 15, 7.5, 0, 0, Math.PI * 2); c.strokeStyle = '#F2C14E'; c.lineWidth = 2.5; c.stroke(); }
+          else { c.beginPath(); c.ellipse(p[0], p[1], 17, 8.5, 0, 0, Math.PI * 2); c.strokeStyle = '#F2C14E'; c.lineWidth = 3.5; c.stroke(); }
         }
         c.drawImage(spriteFor(r, color, s), rx - GX, ry - GY - bob, GW, GH);
       },
@@ -457,349 +424,188 @@ function draw(now) {
   const nt = nightAmt();
   if (nt > 0) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(24,30,78,${0.4 * nt})`; ctx.fillRect(0, 0, cw, chh); }
 
-  // 4. Screen-space labels, resident pills, speech bubbles
+  // 4. Screen-space labels, resident names, speech bubbles
   ctx.setTransform(k, 0, 0, k, 0, 0);
-  const toS = (wx, wy) => [(wx - cam.x) * z + w / 2, (wy - cam.y) * z + h / 2];
-  const placed = [];
-  const labelPlaces = z >= 0.42 ? PLACE_IDS : OVERVIEW_PLACES;
-  for (const id of labelPlaces) {
-    const L = PLACES[id].lab, p = P(L[0], L[1]), q = toS(p[0], p[1] - L[2]);
-    if (q[0] < -60 || q[0] > w + 60 || q[1] < -20 || q[1] > h + 20) continue;
-    pill(t('lab.' + id), q[0], q[1], 'rgba(32,36,33,.78)', '#FFFFFF', z >= 0.42 ? 12 : 11, true, placed);
-  }
-  if (z >= 0.45) {
-    for (const id in HOMES) {
-      const hm = HOMES[id], names = IDS.filter(r => DEF[r].home === id).map(r => dispName(r));
-      const L = hm.lab, p = P(L[0], L[1]), q = toS(p[0], p[1] - L[2]);
-      if (q[0] < -60 || q[0] > w + 60 || q[1] < -20 || q[1] > h + 20) continue;
-      pill(names.length > 2 ? t('map.apartments') : names.length === 2 ? t('map.two', { a: names[0], b: names[1] }) : t('map.home', { name: names[0] }), q[0], q[1], 'rgba(255,255,255,.88)', '#202421', 10.5, false, placed);
+  const placed = [], off = q => q[0] < -60 || q[0] > w + 60 || q[1] < -20 || q[1] > h + 20;
+  if (labelsOn) {
+    for (const id of z >= 0.42 ? PLACE_IDS : OVERVIEW_PLACES) {
+      const L = PLACES[id].lab, p = P(L[0], L[1]), q = toScreen(p[0], p[1] - L[2]);
+      if (!off(q)) pill(t('lab.' + id), q[0], q[1], 'rgba(44,35,56,.84)', '#FFFFFF', z >= 0.42 ? 12 : 11, true, placed);
+    }
+    if (z >= 0.45) for (const id in HOMES) {
+      const L = HOMES[id].lab, p = P(L[0], L[1]), q = toScreen(p[0], p[1] - L[2]);
+      if (!off(q)) pill(homeTitle(id), q[0], q[1], 'rgba(255,255,255,.9)', '#2C2338', 10.5, false, placed);
     }
   }
   const nowMs = Date.now();
   for (const [r, p, st] of shown) {
-    const q = toS(p[0], p[1] - 64); r._sx = q[0]; r._sy = q[1] + 34 * z;
-    if (z >= 0.25 || r === me) {
-      const txt = (st.live ? '● ' : '') + dispName(r.id);
-      pill(txt, q[0], q[1], r === me ? '#F2C14E' : 'rgba(255,255,255,.92)', '#202421', 10.5, false);
-    }
+    const q = toScreen(p[0], p[1] - 64), me = r.id === fid; r._sx = q[0]; r._sy = q[1] + 34 * z;
+    if (z < 0.2) { ctx.beginPath(); const c = toScreen(p[0], p[1]); ctx.arc(c[0], c[1], me ? 7 : 5, 0, Math.PI * 2); ctx.fillStyle = me ? '#F2C14E' : DEF[r.id].color; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#2C2338'; ctx.stroke(); r._sy = c[1]; }
+    if (z >= 0.25 || me) pill((st.live ? '● ' : '') + dispName(r.id), q[0], q[1], me ? '#F2C14E' : 'rgba(255,255,255,.94)', '#2C2338', me ? 12 : 10.5, me);
     if (z >= 0.35 && r.bubble && r.bubble.until > nowMs) {
-      const said = rv(r.bubble.line), lines = wrapText(r.bubble.lv === 2 ? clip(said, 90) : r.bubble.lv === 1 ? clip(garble(said), 60) : '…', 28);
-      ctx.font = '500 11px ' + FONT_B; let bw = 0; for (const l of lines) bw = Math.max(bw, ctx.measureText(l).width); bw += 14;
-      const bh = lines.length * 14 + 8, bx = clamp(q[0] - bw / 2, 4, Math.max(4, w - bw - 4)), by = q[1] - 14 - bh;
-      ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#3B2F45'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#202421'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; lines.forEach((l, i) => ctx.fillText(l, bx + 7, by + 11 + i * 14));
+      const lines = wrapText(clip(rv(r.bubble.line), 90), 28);
+      ctx.font = '500 12px ' + FONT_B; let bw = 0; for (const l of lines) bw = Math.max(bw, ctx.measureText(l).width); bw += 16;
+      const bh = lines.length * 15 + 9, bx = clamp(q[0] - bw / 2, 4, Math.max(4, w - bw - 4)), by = q[1] - 14 - bh;
+      ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#3B2F45'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#2C2338'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; lines.forEach((l, i) => ctx.fillText(l, bx + 8, by + 12 + i * 15));
     }
   }
-  if (me.inside) {
-    const q = toS(tp[0], tp[1] - 30);
-    pill(t('map.inside', { name: N(me.id), act: actMsg(me) }), clamp(q[0], 90, Math.max(90, w - 90)), clamp(q[1], 24, Math.max(24, h - 58)), '#F2C14E', '#202421', 11, false);
-  }
-  if (nightMult() > 1) pill(t('ui.nightFast'), w / 2, 22, 'rgba(32,36,33,.82)', '#FFFFFF', 11.5, false);
+  const f = fid && S.res[fid];
+  if (f && f.inside) { const p = P(f.fx + 0.5, f.fy + 0.5), q = toScreen(p[0], p[1] - 30); pill(t('map.inside', { name: N(f.id), act: actMsg(f) }), q[0], q[1], '#F2C14E', '#2C2338', 12, true); }
 
-  // 5. Minimap overlay
+  // 5. Minimap
   drawMinimap();
 }
 
-// ---------- owner panel ----------
-function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-function fill(node, kids) { node.textContent = ''; for (const kd of kids) node.append(kd); }
-function once(key, val, fn) { if (ui.sig[key] !== val) { ui.sig[key] = val; fn(); } }
-function renderLog(node, list) { fill(node, list.map(m => { const d = el('div', 'msg ' + m.k), who = m.wm ? rv(m.wm) : m.who; if (who) d.append(el('span', 'who', who)); d.append(el('span', null, show(m))); return d; })); node.scrollTop = node.scrollHeight; }
-function renderWishes() {
-  const me = owner(), box = $('wishList'), kids = [];
-  if (!S.wishes.length) kids.push(el('p', 'note', t('wish.none')));
-  for (const w of S.wishes) {
-    const d = el('div', 'wish'), top = el('div', 'row split'); top.append(el('strong', null, w.text));
-    top.append(el('span', 'chip' + (w.status === 'declined' || w.status === 'let go' ? ' warn' : w.status === 'accepted' || w.status === 'done' ? '' : ' gray'), t('ws.' + w.status, { name: N(me.id) }))); d.append(top);
-    const ans = w.am ? rv(w.am) : w.answer; if (ans) d.append(el('q', null, ans));
-    if (w.status === 'accepted') { if (w.kind !== 'open') { const b = el('div', 'bar'), i = el('i'); i.style.width = Math.round(w.p * 100) + '%'; b.append(i); d.append(b); } const note = w.nm ? rv(w.nm) : w.note; if (note) d.append(el('span', 'note', note)); }
-    const rm = el('button', 'btn ghost small', t(w.status === 'accepted' || w.status === 'new' || w.status === 'considering' ? 'wish.takeBack' : 'wish.clear')); rm.type = 'button';
-    rm.addEventListener('click', () => { S.wishes = S.wishes.filter(x => x !== w); if (w.status === 'accepted') jr('wish', M('j.tookBack', { text: w.text })); uiDirty = true; ui.sig.wish = null; save(); });
-    const rw = el('div', 'row'); rw.append(rm); d.append(rw); kids.push(d);
+// ---------- what the observer interface reads (nothing here writes to the town) ----------
+const homeTitle = id => { const names = IDS.filter(r => DEF[r].home === id).map(r => dispName(r)); return names.length > 2 ? t('map.apartments') : names.length === 2 ? t('map.two', { a: names[0], b: names[1] }) : t('map.home', { name: names[0] }); };
+const cap = s => cap1(String(s));
+const areaName = (x, y) => { const i = W.info(clamp(Math.floor(x), 0, COLS - 1), clamp(Math.floor(y), 0, ROWS - 1)); return t('area.' + (i.zone ? i.zone.label : i.name)); };
+// each place and home of the simulation stands behind one building on the map
+const SITE = new Map(), SITE_OBJ = {};
+(() => {
+  const kinds = { cafe: 'b:cafe', grocery: 'b:supermarket', school: 'b:school', clinic: 'b:clinic', townhall: 'b:townhall', post: 'b:postoffice', bakery: 'b:bakery', library: 'b:library', station: 'b:trainstation' };
+  const nearest = (spot, ok) => { let best = null, bd = 3; for (const o of W.OBJ) if (!SITE.has(o.i) && ok(o)) { const d = TownLens.distTo(o, spot[0], spot[1]); if (d < bd) { bd = d; best = o; } } return best; };
+  const bind = (o, v) => { if (o) { SITE.set(o.i, v); SITE_OBJ[v.place || v.home] = o; } };
+  for (const id in kinds) bind(nearest(PLACES[id].spots[0], o => TownLens.keyOf(o) === kinds[id]), { place: id });
+  for (const id in HOMES) bind(nearest(HOMES[id].spots[0], o => o.t === 'b' && TownLens.entry(o).beh === 'home'), { home: id });
+})();
+const settled = r => !!(r.conv || (r.act && r.act.arrived));
+const asPerson = r => ({ name: dispName(r.id), act: actLabel(r), still: settled(r) });
+function buildingOf(r) { // the building a settled resident is at: the one its activity belongs to, else the one it stands against
+  if (r.inside) return SITE_OBJ[DEF[r.id].home] || null;
+  if (!r.act || !r.act.arrived) return null;
+  const own = SITE_OBJ[r.act.place]; if (own && TownLens.distTo(own, r.x, r.y) <= 4) return own;
+  let best = null, bd = 1.5; for (const o of W.OBJ) if (TownLens.isBuilding(o) && Math.abs(o.x - r.x) < 8 && Math.abs(o.y - r.y) < 8) { const d = TownLens.distTo(o, r.x, r.y); if (d < bd) { bd = d; best = o; } }
+  return best;
+}
+const groupOf = e => GROUP[e.k] || 'day';
+const lensCtx = () => ({
+  lang: LANG, minute: S.tick % 1440, time: m => fmtTime(m),
+  title: o => { const s = SITE.get(o.i); return s ? (s.place ? t('lab.' + s.place) : homeTitle(s.home)) : null; },
+  place: o => areaName(o.x + (o.w - 1) / 2, o.y + (o.h - 1) / 2),
+  here: o => all().filter(r => !r.inside && buildingOf(r) === o).map(asPerson),
+  near: o => all().filter(r => !r.inside && TownLens.distTo(o, r.fx, r.fy) <= 1.5).map(asPerson),
+  tenants: o => { const s = SITE.get(o.i); return s && s.home ? IDS.filter(id => DEF[id].home === s.home).map(id => ({ name: dispName(id), home: S.res[id].inside, asleep: asleep(S.res[id]) })) : []; },
+  last: o => { const s = SITE.get(o.i), v = s && s.place && S.visits[s.place]; return v ? { name: dispName(v.id), time: fmtTime(v.t) } : null; },
+  news: () => { for (let i = S.log.length - 1; i >= 0; i--) if (groupOf(S.log[i]) === 'news') return show(S.log[i]); return ''; },
+});
+const inspect = o => TownLens.describe(o, lensCtx());
+const stateOf = r => (asleep(r) ? 'asleep' : r.conv ? 'talk' : r.inside ? 'home' : !r.act || !r.act.arrived ? 'walk' : r.act.type === 'work' ? 'work' : 'out');
+const whereIs = r => (r.inside ? cap(homeTitle(DEF[r.id].home)) : areaName(r.x, r.y));
+const doingNow = r => { if (!r.conv) return cap(actLabel(r)); const c = S.convs.find(x => x.id === r.conv), o = c && (c.a === r.id ? c.b : c.a); return o ? t('act.talk', { who: N(o) }) : cap(actLabel(r)); };
+const residentModel = r => ({ key: 'r:' + r.id, building: false, name: dispName(r.id), type: cap(t('r.' + r.id + '.species')), category: cap(t('role.' + DEF[r.id].job.role)), place: whereIs(r), tone: r.conv ? 'busy' : settled(r) ? 'on' : 'idle', status: doingNow(r), peopleLabel: '', people: [], note: '' });
+function hitTest(px, py) { // a resident first, then whatever building or object is drawn under the cursor
+  if (!S) return null;
+  let best = null, bd = 1e9;
+  for (const r of all()) {
+    if (r._sx == null || r._sx < -900) continue;
+    const dx = Math.abs(px - r._sx), dy = Math.abs(py - r._sy), rx = Math.max(9, 17 * cam.z), ry = Math.max(9, 34 * cam.z);
+    if (dx <= rx && dy <= ry && dx / rx + dy / ry < bd) { bd = dx / rx + dy / ry; best = r; }
   }
-  fill(box, kids);
-  const full = S.wishes.filter(w => ['new', 'considering', 'accepted'].includes(w.status)).length >= 3; $('wishAdd').disabled = full; $('wishInput').disabled = full; $('wishInput').placeholder = t(full ? 'wish.phFull' : 'wish.ph');
+  if (best) return { resident: best.id, model: residentModel(best) };
+  const o = TownLens.pick(W, wxAt(px), wyAt(py), cam.z);
+  return o ? { object: o, model: inspect(o) } : null;
 }
-function renderPub() {
-  const card = $('pubCard'); if (!ui.pub || !S) { card.hidden = true; return; }
-  const o = S.res[ui.pub], me = owner(), meN = N(me.id), st = brainStatus(o), k = me.know[o.id], kids = [];
-  card.hidden = false; $('pubName').textContent = dispName(o.id);
-  kids.push(el('p', null, t('pub.head', { species: M('r.' + o.id + '.species'), mood: moodOf(o) })));
-  const row = el('p'); row.append(el('span', 'chip' + (st.color ? '' : ' gray'), t(st.live ? 'ui.inColor' : pureMode() ? 'ui.routine' : 'ui.bw')), document.createTextNode(' ' + st.why)); kids.push(row);
-  kids.push(el('h3', null, o === me ? t('pub.yours') : t('pub.knows', { name: meN })));
-  const ul = el('ul');
-  if (o === me) ul.append(el('li', null, t('j.is', { name: meN, act: actMsg(me) })));
-  else if (!k) ul.append(el('li', null, t('pub.nothing', { name: meN })));
-  else {
-    ul.append(el('li', null, k.met ? t('pub.met', { name: meN }) : t('pub.notMet', { name: meN, desc: M('r.' + o.id + '.desc') })));
-    if (k.seenAt) ul.append(el('li', null, t('pub.lastSeen', { at: { at: k.seenAt }, st: { st: k.seenT }, doing: k.doing })));
-    ul.append(el('li', null, t('pub.thinks', { name: meN, rel: M(relKey(me.rel[o.id])) })));
-    for (const id in me.facts) { const f = me.facts[id]; if (f.about === o.id) ul.append(el('li', null, t('pub.fact', { fact: { x: f.m || f.text, cap: 1 }, src: M('pub.src' + Math.min(2, f.depth)) }))); }
-    me.mem.filter(m => m.about === o.id).slice(-3).forEach(m => ul.append(el('li', null, t('pub.mem', { st: { st: m.t }, text: m.m || m.text }))));
-  }
-  kids.push(ul); fill($('pubBody'), kids);
+function portrait(c, id) {
+  const w = c.width, h = c.height, g = c.getContext('2d'), PA = getPA(), look = Object.assign({}, DEF[id].look, { online: brainStatus(S.res[id]).color });
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
+  c.className = pixelMode ? 'pixelated' : '';
+  if (pixelMode && PA) {
+    const pctx = PA.createPixelCtx(32, 40, { palette: 'nes', dither: false, outline: false }); pctx.setTransform(PX_SCALE, 0, 0, PX_SCALE, 0, 0);
+    PA.drawResident8Bit(pctx, look, 32, 72, PX_SCALE);
+    const small = pixelToCanvas(pctx, null, 1); g.imageSmoothingEnabled = false; g.drawImage(small, 4, 8, 24, 30, 0, 0, w, h);
+  } else { const q = h / 59; g.setTransform(q, 0, 0, q, w / 2 - 32 * q, -17 * q); resident(g, look, 32, 72); }
 }
-function showRecap(rc) {
-  const kids = [], meN = N(owner().id), hrs = rc.mins / 60; ui.recap = rc;
-  $('recapTitle').textContent = rc.titleM ? rv(rc.titleM) : rc.title;
-  if (rc.mins < 1) kids.push(el('p', null, t('rc.moment', { doing: rc.doingM })));
-  else {
-    kids.push(el('p', 'note', t('rc.went', { dur: hrs >= 1 ? M('rc.hours', { n: Math.round(hrs * 10) / 10 }) : M('rc.mins', { n: rc.mins }), from: { st: rc.from }, to: { st: rc.to } })));
-    const ul = el('ul');
-    if (rc.didE.length) rc.didE.forEach(e => ul.append(el('li', null, show(e)))); else ul.append(el('li', null, rv(rc.doingM)));
-    ul.append(el('li', null, rc.metIds.length ? t('rc.talked', { name: meN, list: { list: metList(rc.metIds) } }) : t('rc.talkedNone', { name: meN })));
-    rc.newsE.forEach(e => ul.append(el('li', null, show(e))));
-    const dc = rc.coins[1] - rc.coins[0]; ul.append(el('li', null, t(dc > 0 ? 'rc.coinsUp' : dc < 0 ? 'rc.coinsDown' : 'rc.coinsSame', { a: rc.coins[0], b: rc.coins[1], d: Math.abs(dc) })));
-    rc.rel.forEach(q => ul.append(el('li', null, t('rc.closer', { name: N(q.id), d: q.d, word: M(q.wk) }))));
-    if (!rc.rel.length) ul.append(el('li', null, t('rc.noRel')));
-    rc.wishes.forEach(q => ul.append(el('li', null, t('rc.wish', { text: q.text, line: q.lm || q.line }))));
-    if (!rc.wishes.length) ul.append(el('li', null, t('rc.noWishes')));
-    kids.push(ul);
-  }
-  fill($('recapBody'), kids); $('recapCard').hidden = false;
-}
-const BARS = ['hunger', 'energy', 'social', 'fun'];
-function renderUI() {
-  const me = owner(), meN = N(me.id), st = brainStatus(me), pure = AI.state === 'off';
-  $('clock').textContent = stamp(S.tick);
-  $('where').textContent = t('ui.where', { name: meN, act: actMsg(me) });
-  if ($('aiBox')) $('aiBox').hidden = pure;
-  if ($('pureNote')) $('pureNote').hidden = !pure;
-  once('me', `${dispName(me.id)}|${actLabel(me)}|${moodOf(me)}|${st.color}|${st.live}|${pureMode()}|${st.why}|${Math.floor(me.coins)}|${me.food}|${BARS.map(b => Math.round(me.needs[b])).join()}`, () => {
-    $('meName').textContent = dispName(me.id); $('meBrain').textContent = t(st.live ? 'ui.inColor' : pureMode() ? 'ui.routine' : 'ui.bw'); $('meBrain').className = 'chip' + (st.color ? '' : ' gray');
-    $('meDoing').textContent = t('me.doing', { species: M('r.' + me.id + '.species'), role: M('role.' + DEF[me.id].job.role), act: { x: actMsg(me), cap: 1 }, mood: moodOf(me), coins: Math.floor(me.coins), food: me.food });
-    $('meBrainWhy').textContent = st.why;
-    const kids = []; for (const key of BARS) { const v = Math.round(me.needs[key]); const b = el('div', 'bar' + (v < 30 ? ' low' : '')), i = el('i'); i.style.width = v + '%'; b.append(i); kids.push(el('span', null, t('bar.' + key)), b, el('span', null, String(v))); }
-    fill($('bars'), kids);
-  });
-  once('wish', JSON.stringify(S.wishes.map(w => [w.id, w.status, Math.round(w.p * 100), w.note, w.answer])) + asleep(me), renderWishes);
-  once('feed', S.jseq, () => fill($('feed'), S.journal.slice(-40).reverse().map(e => { const li = el('li'); li.append(el('time', null, stamp(e.t)), el('span', null, show(e))); return li; })));
-  once('th', S.thoughts.length + '|' + (S.thoughts[0] ? S.thoughts[0].t + S.thoughts[0].text : ''), () => fill($('thoughts'), S.thoughts.length ? S.thoughts.map(e => { const li = el('li'); li.append(el('time', null, t('thm.meta', { st: { st: e.t }, kind: M(e.ai ? 'thm.ai' : 'thm.routine') })), el('span', null, show(e))); return li; }) : [el('li', 'note', t('thm.none'))]));
-  once('diary', S.diary.length, () => fill($('diary'), S.diary.length ? S.diary.map(e => { const li = el('li'); li.append(el('time', null, t('time.day', { day: e.day })), el('span', null, e.parts ? e.parts.map(p => rv(p)).join(t('sep.sent')) : e.text)); return li; }) : [el('li', 'note', t('diary.none'))]));
-  once('wl', S.whisperLog.length + '|' + (S.whisperLog.length ? S.whisperLog[S.whisperLog.length - 1].text : ''), () => renderLog($('whisperLog'), S.whisperLog));
-  once('tl', S.talkLog.length + '|' + (S.talkLog.length ? S.talkLog[S.talkLog.length - 1].text : ''), () => renderLog($('talkLog'), S.talkLog));
-  const near = talkTargets();
-  once('near', near.map(o => o.id + o.name).join(), () => { const sel = $('talkSel'), cur = sel.value; fill(sel, near.length ? near.map(o => { const op = el('option', null, dispName(o.id)); op.value = o.id; return op; }) : [el('option', null, asleep(me) ? t('talk.asleep', { name: meN }) : t('talk.nobody'))]); if (near.some(o => o.id === cur)) sel.value = cur; $('talkSend').disabled = !near.length; $('talkInput').disabled = !near.length; });
-  const tid = $('talkSel').value; $('talkCount').textContent = S.res[tid] && near.length ? t('talk.count', { n: Math.max(0, talkLeft(tid)), cap: CFG.talkCap, name: N(tid) }) : '';
-  const hr = Math.floor(S.tick / 60); $('aiCount').textContent = t('ai.count', { n: S.ai.hour === hr ? S.ai.count : 0, cap: CFG.aiHourCap });
-  $('aiNote').textContent = AI.state === 'checking' ? t('ai.checking') : AI.state !== 'ready' ? (AI.note ? rv(AI.note) : t('ai.unavailable')) : !S.aiOn ? t('ai.switchedOff') : (AI.note ? rv(AI.note) : t('ai.onFor', { list: { list: all().filter(r => r.brain.ai).map(r => N(r.id)) } }));
-  $('aiToggle').textContent = t(S.aiOn ? 'ai.on' : 'ai.off'); $('aiToggle').setAttribute('aria-pressed', String(!!S.aiOn));
-  for (const v of [1, 10, 60]) $('sp' + v).setAttribute('aria-pressed', String(S.speed === v));
-  $('ringsBtn').setAttribute('aria-pressed', String(!!S.rings)); $('ringsNote').hidden = !S.rings;
-  syncFollowBtn();
-  if (ui.pub) once('pub', ui.pub + '|' + Math.floor(S.tick / 5) + brainStatus(S.res[ui.pub]).why, renderPub);
-}
+const SOURCE = {
+  t, canvas: cv, mini,
+  clock: () => ({ text: stamp(S.tick), minute: S.t % 1440, day: dayOfTick(S.tick) }),
+  roster: () => all().map(r => ({ id: r.id, name: dispName(r.id), role: t('role.' + DEF[r.id].job.role), color: DEF[r.id].color, state: stateOf(r), act: doingNow(r), place: whereIs(r) })),
+  detail: id => {
+    const r = S.res[id], pals = IDS.filter(o => isFriend(r, o)).map(o => dispName(o)), facts = [[t('ob.where'), whereIs(r)], [t('ob.mood'), cap(moodOf(r))], [t('ob.purse'), String(Math.floor(r.coins))], [t('ob.friends'), pals.length ? pals.join(t('sep.comma')) : t('ob.noFriends')]];
+    if (!pureMode()) facts.push([t('ob.brain'), brainStatus(r).why]);
+    return { name: dispName(id), sub: cap(t('r.' + id + '.species')) + ' · ' + t('role.' + DEF[id].job.role), act: doingNow(r), mind: r.why && !asleep(r) ? show(r.why) : '', needs: ['hunger', 'energy', 'social', 'fun'].map(k => ({ label: t('bar.' + k), v: r.needs[k] })), facts };
+  },
+  log: id => {
+    const r = id && S.res[id], src = r ? r.hist : S.log;
+    return { rev: (r ? r.hseq : S.lseq) + LANG, list: src.map(e => ({ t: e.t, k: e.k, group: groupOf(e), color: DEF[r ? id : e.ids[0]].color, text: () => show(e) })) };
+  },
+  diary: id => S.res[id].diary.map(d => ({ day: d.day, text: d.parts.map(p => rv(p)).join(t('sep.sent')) })),
+  time: tk => fmtTime(tk), dayOf: dayOfTick, portrait, look: () => (pixelMode ? 'px' : 'ink') + all().map(r => +brainStatus(r).color).join(''),
+  hit: hitTest,
+  cam: {
+    pan: (dx, dy) => setView(cam.x - dx / cam.z, cam.y - dy / cam.z), zoomAt: (px, py, f) => { if (cam.chase) { cam.chase.t0 = -1e9; cam.z = clamp(cam.z * f, zmin(), ZMAX); cam.chase.z = cam.z; moving = perfNow(); } else zoomAt(px, py, f); },
+    zoom: zoomBy, fit: fitWorld, halt: () => { cam.anim = null; },
+    mini: (fx, fy) => setView(WX0 + fx * WORLD_W - offX() / cam.z, WY0 + fy * WORLD_H - offY() / cam.z),
+  },
+  onFollow: chase, onLayout: () => { const was = edge; edge = insets(); if (cam.init && !cam.chase) { cam.x += ((was.l - was.r) - (edge.l - edge.r)) / 2 / cam.z; clampCam(); } },
+};
 
-// ---------- language switch: one tap, no reload, the simulation keeps running ----------
-function applyStatic() {
-  if (!document.querySelectorAll) return;
-  const each = (attr, fn) => { for (const e of Array.from(document.querySelectorAll('[' + attr + ']'))) fn(e, t(e.getAttribute(attr))); };
-  each('data-i18n', (e, s) => { e.textContent = s; });
-  each('data-i18n-aria', (e, s) => e.setAttribute('aria-label', s));
-  each('data-i18n-ph', (e, s) => e.setAttribute('placeholder', s));
-  each('data-i18n-title', (e, s) => e.setAttribute('title', s));
-}
+// ---------- language and look: these change how the town is shown, never how it runs ----------
 function applyLang() {
   try { document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en'; } catch (e) {}
   try { document.title = t('doc.title'); } catch (e) {}
-  applyStatic();
+  const each = (attr, fn) => { for (const e of Array.from(document.querySelectorAll('[' + attr + ']'))) fn(e, t(e.getAttribute(attr))); };
+  each('data-i18n', (e, s) => { e.textContent = s; });
+  each('data-i18n-aria', (e, s) => e.setAttribute('aria-label', s));
+  each('data-i18n-title', (e, s) => e.setAttribute('title', s));
   $('langEn').setAttribute('aria-pressed', String(LANG === 'en')); $('langZh').setAttribute('aria-pressed', String(LANG === 'zh'));
-  ui.sig = {}; ui.resetArmed = 0;
   rebuildGround();
-  if (S) { renderUI(); renderPub(); if (!$('recapCard').hidden && ui.recap) showRecap(ui.recap); }
-  else { $('clock').textContent = stamp(360); showStart(); }
-  uiDirty = true;
+  if (UI) { UI.layout(); UI.refresh(); }
 }
-function setLang(l, remember) {
+function setLang(l) {
   LANG = l === 'zh' ? 'zh' : 'en';
-  if (remember !== false) { try { localStorage.setItem(LANG_KEY, LANG); } catch (e) {} }
-  if (S) S.lang = LANG;
+  try { localStorage.setItem(LANG_KEY, LANG); } catch (e) {}
   if (LANG === 'zh') loadCjkFont(rebuildGround);
   applyLang();
-  if (S) save();
 }
 
-// ---------- start screen, input, loop ----------
-function showStart() {
-  $('game').hidden = true; $('startCard').hidden = false; $('recapCard').hidden = true;
-  const box = $('starters'); box.textContent = '';
-  DEFS.filter(d => d.starter).forEach(d => {
-    const b = el('button', 'starter'); b.type = 'button'; b.setAttribute('aria-pressed', String(ui.starter === d.id));
-    const c = el('canvas'); c.width = 192; c.height = 240;
-    const PA = getPA();
-    if (pixelMode && PA) {
-      c.className = 'pixelated'; if (c.style) c.style.imageRendering = 'pixelated';
-      const pctx = PA.createPixelCtx(32, 40, { palette: 'nes', dither: false, outline: false });
-      pctx.setTransform(PX_SCALE, 0, 0, PX_SCALE, 0, 0);
-      PA.drawResident8Bit(pctx, Object.assign({}, d.look, { online: true }), 32, 70, PX_SCALE);
-      pixelToCanvas(pctx, c, 6);
-    } else {
-      const g = c.getContext('2d'); g.setTransform(2.4, 0, 0, 2.4, 0, 0); resident(g, d.look, 40, 84);
-    }
-    b.append(c, el('strong', null, dispName(d.id)), el('span', null, t('ui.starterLine', { species: M('r.' + d.id + '.species'), role: M('role.' + d.job.role) })), el('span', 'note', t('r.' + d.id + '.bio')));
-    b.addEventListener('click', () => { ui.starter = d.id; $('startName').value = dispName(d.id); showStart(); });
-    box.append(b);
-  });
-  const cur = $('startName').value, d0 = DEF[ui.starter]; if (!cur || cur === d0.name || cur === d0.zh) $('startName').value = dispName(ui.starter);
+// ---------- loop ----------
+let uiAcc = 0, lastFrame = 0, savedMs = 0, shownTick = -1;
+function beat(now) { // the town moves on by exactly the real time that has passed, whether or not a frame was drawn
+  liveTick(now);
+  if (now - savedMs > 10000) { savedMs = now; save(); }
 }
-function beginGame(id, name) {
-  const nm = cleanText(name, 16);
-  S = freshState(id, !nm || nm === DEF[id].zh ? DEF[id].name : nm); S.lang = LANG;
-  jr('did', M(DEF[id].home === 'h3' ? 'j.movedApt' : 'j.movedCottage', { name: N(id) }));
-  enterGame(); save();
-}
-function enterGame() {
-  cam = { x: 0, y: 0, z: DEFAULT_ZOOM, follow: true, anim: null, init: false };
-  ui.sig = {}; ui.pub = null; for (const k in sprites) delete sprites[k];
-  $('startCard').hidden = true; $('recapCard').hidden = true; $('game').hidden = false; $('pubCard').hidden = true;
-  for (const k of ['Social', 'Thrifty', 'Ambitious', 'Adventurous']) $('sl' + k).value = Math.round(S.sliders[k.toLowerCase()] * 100);
-  syncFollowBtn();
-  uiDirty = true;
-}
-function pickResidentAt(x, y) {
-  if (!S) return;
-  let best = null, bd = 34;
-  for (const r of all()) {
-    if (r._sx == null || r._sx < -900) continue;
-    const d = Math.hypot(x - r._sx, y - r._sy);
-    if (d < bd) { bd = d; best = r.id; }
-  }
-  if (best) { ui.pub = best; ui.sig.pub = null; renderPub(); }
-}
-function bindUI() {
-  $('beginBtn').addEventListener('click', () => beginGame(ui.starter, $('startName').value));
-  $('wishForm').addEventListener('submit', e => { e.preventDefault(); const v = $('wishInput').value; if (addWish(v)) { $('wishInput').value = ''; save(); } });
-  $('whisperForm').addEventListener('submit', e => { e.preventDefault(); const v = $('whisperInput').value.trim(); if (!v) return; $('whisperInput').value = ''; doWhisper(v); });
-  $('talkForm').addEventListener('submit', e => { e.preventDefault(); const v = $('talkInput').value.trim(), id = $('talkSel').value; if (!v || !S.res[id]) return; $('talkInput').value = ''; doTalk(id, v); });
-  for (const k of ['Social', 'Thrifty', 'Ambitious', 'Adventurous']) $('sl' + k).addEventListener('input', e => { S.sliders[k.toLowerCase()] = clamp(+e.target.value / 100, 0, 1); });
-  for (const v of [1, 10, 60]) $('sp' + v).addEventListener('click', () => { S.speed = v; uiDirty = true; });
-  $('skipBtn').addEventListener('click', () => runRecap(60, M('rc.title.hour')));
-  $('langEn').addEventListener('click', () => setLang('en'));
-  $('langZh').addEventListener('click', () => setLang('zh'));
-  if ($('pixelBtn')) $('pixelBtn').addEventListener('click', () => setPixel(!pixelMode));
-  $('aiToggle').addEventListener('click', () => { S.aiOn = !S.aiOn; uiDirty = true; });
-  $('resetBtn').addEventListener('click', () => { if (Date.now() - ui.resetArmed < 4000) { ui.resetArmed = 0; $('resetBtn').textContent = t('ui.reset'); try { localStorage.removeItem(KEY); } catch (e) {} S = null; $('startName').value = ''; showStart(); } else { ui.resetArmed = Date.now(); $('resetBtn').textContent = t('ui.resetArm'); } });
-  if ($('followBtn')) $('followBtn').addEventListener('click', () => recenter(true));
-  if ($('zoomFit')) $('zoomFit').addEventListener('click', fitWorld);
-  $('zoomIn').addEventListener('click', () => flyTo(cam.x, cam.y, clamp(cam.z * 1.4, zmin(), ZMAX)));
-  $('zoomOut').addEventListener('click', () => flyTo(cam.x, cam.y, clamp(cam.z / 1.4, zmin(), ZMAX)));
-  $('ringsBtn').addEventListener('click', () => { S.rings = !S.rings; uiDirty = true; });
-  $('pubClose').addEventListener('click', () => { ui.pub = null; renderPub(); });
-  $('recapClose').addEventListener('click', () => { $('recapCard').hidden = true; });
-
-  // Pointer drag/pan, pinch zoom, and tap-to-inspect on main canvas
-  const pts = new Map(); let tap = null, pinch = null;
-  const localPos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  cv.addEventListener('pointerdown', e => {
-    if (!S || e.button > 0) return;
-    const p = localPos(e); pts.set(e.pointerId, p);
-    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
-    cam.anim = null;
-    if (pts.size === 1) tap = { x: p[0], y: p[1], t: perfNow(), ok: true };
-    else { tap = null; const a = [...pts.values()]; pinch = { d: Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]) || 1 }; }
-    if (worldStage && worldStage.classList) worldStage.classList.add('drag');
-  });
-  cv.addEventListener('pointermove', e => {
-    if (!pts.has(e.pointerId)) return;
-    const p = localPos(e), o = pts.get(e.pointerId); pts.set(e.pointerId, p);
-    if (pts.size === 1) {
-      if (tap && Math.hypot(p[0] - tap.x, p[1] - tap.y) > 6) tap.ok = false;
-      if (!tap || !tap.ok) setView(cam.x - (p[0] - o[0]) / cam.z, cam.y - (p[1] - o[1]) / cam.z, null, false);
-    } else if (pts.size === 2 && pinch) {
-      const a = [...pts.values()], d = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]) || 1;
-      const mx = (a[0][0] + a[1][0]) / 2, my = (a[0][1] + a[1][1]) / 2;
-      cam.follow = false; syncFollowBtn();
-      cam.x -= (p[0] - o[0]) / 2 / cam.z; cam.y -= (p[1] - o[1]) / 2 / cam.z;
-      zoomAt(mx, my, d / pinch.d); pinch.d = d;
-    }
-  });
-  const onUp = e => {
-    if (!pts.has(e.pointerId)) return;
-    pts.delete(e.pointerId); pinch = null;
-    if (!pts.size && worldStage && worldStage.classList) worldStage.classList.remove('drag');
-    if (tap && tap.ok && e.type === 'pointerup' && perfNow() - tap.t < 600) pickResidentAt(tap.x, tap.y);
-    tap = null;
-  };
-  cv.addEventListener('pointerup', onUp);
-  cv.addEventListener('pointercancel', onUp);
-  cv.addEventListener('wheel', e => {
-    if (!S) return;
-    e.preventDefault();
-    const p = localPos(e), d = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
-    cam.anim = null;
-    zoomAt(p[0], p[1], Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0018)));
-  }, { passive: false });
-
-  // Clickable & draggable minimap
-  if (mini) {
-    const miniGo = e => {
-      if (!S) return;
-      const r = mini.getBoundingClientRect();
-      const fx = clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 1);
-      const fy = clamp((e.clientY - r.top) / Math.max(1, r.height), 0, 1);
-      cam.anim = null;
-      setView(WX0 + fx * WORLD_W, WY0 + fy * WORLD_H, null, false);
-    };
-    let miniDown = false;
-    mini.addEventListener('pointerdown', e => {
-      miniDown = true;
-      try { mini.setPointerCapture(e.pointerId); } catch (err) {}
-      miniGo(e);
-      if (e.stopPropagation) e.stopPropagation();
-    });
-    mini.addEventListener('pointermove', e => { if (miniDown) miniGo(e); });
-    ['pointerup', 'pointercancel'].forEach(ev => mini.addEventListener(ev, () => { miniDown = false; }));
-  }
-
-  let hiddenAt = 0;
-  document.addEventListener('visibilitychange', () => {
-    if (!S) return;
-    if (document.hidden) { hiddenAt = Date.now(); save(); }
-    else if (hiddenAt) { const mins = Math.min(1440, Math.floor((Date.now() - hiddenAt) / CFG.realMsPerMin)); hiddenAt = 0; last = perfNow(); if (mins >= 1) runRecap(mins, M('rc.title.away')); }
-  });
-  window.addEventListener('pagehide', save);
-}
-let last = 0, saveAcc = 0, uiAcc = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.25, Math.max(0, (now - last) / 1000)); last = now;
-  if (!S) return;
-  advance(dt * 1000 / CFG.realMsPerMin * S.speed * nightMult());
-  workTiles(now);
-  draw(now);
-  uiAcc += dt; if (uiAcc > 0.3 || (uiDirty && uiAcc > 0.12)) { uiAcc = 0; uiDirty = false; renderUI(); }
-  saveAcc += dt; if (saveAcc > 5) { saveAcc = 0; save(); }
+  const n = perfNow(); beat(n);
+  workTiles(n); draw(n);
+  UI.hoverTick(n, cam.x.toFixed(1) + cam.y.toFixed(1) + cam.z.toFixed(3));
+  UI.zoomText(Math.round(cam.z * 100) + '%');
+  uiAcc += n - lastFrame; lastFrame = n;
+  if (S.tick !== shownTick || (uiDirty && uiAcc > 150) || uiAcc > 400) { shownTick = S.tick; uiAcc = 0; uiDirty = false; UI.render(); }
 }
 function start(data) {
   LANG = initialLang();
   pixelMode = !!getPA() && initialPixel();
-  applyPixelUI();
-  bindUI();
-  const forcePure = (() => { try {
-    return (typeof location !== 'undefined' && /[?&]brain=routine\b/.test(location.search)) || localStorage.getItem('agent-town-brain') === 'routine';
-  } catch (e) { return false; } })();
+  let d = data && data.res ? data : null;
+  if (!d) { try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; } }
+  try { if (!localStorage.getItem(LANG_KEY) && d && (d.lang === 'en' || d.lang === 'zh')) LANG = d.lang; } catch (e) {}
+  let ok = false; try { ok = restore(d); } catch (e) { ok = false; }
+  if (!ok) { S = freshState(); CLOCK.real = null; }
   (async () => {
-    try { AI.sample = (!forcePure && window.claude && window.claude.use) ? await window.claude.use('sample') : null; } catch (e) { AI.sample = null; }
+    try { AI.sample = (window.claude && window.claude.use) ? await window.claude.use('sample') : null; } catch (e) { AI.sample = null; }
     AI.state = AI.sample ? 'ready' : 'off'; uiDirty = true;
   })();
-  let d = data && data.v === 2 ? data : null;
-  if (!d) { try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; } }
-  let ok = false; try { ok = restore(d); } catch (e) { ok = false; S = null; }
-  if (ok) {
-    let stored = null; try { stored = localStorage.getItem(LANG_KEY); } catch (e) {}
-    if (stored !== 'en' && stored !== 'zh' && (S.lang === 'en' || S.lang === 'zh')) LANG = S.lang;
-    enterGame(); applyLang();
-    const away = S.savedAt ? Math.max(0, Date.now() - S.savedAt) : 0, mins = Math.min(1440, Math.floor(away / CFG.realMsPerMin));
-    try { runRecap(mins, M('rc.title.away')); } catch (e) {}
-  } else { S = null; applyLang(); }
+  applyPixelUI();
+  UI = ObserverUI.create(SOURCE);
+  $('langEn').addEventListener('click', () => setLang('en'));
+  $('langZh').addEventListener('click', () => setLang('zh'));
+  $('pixelBtn').addEventListener('click', () => setPixel(!pixelMode));
+  $('labelsBtn').addEventListener('click', () => { labelsOn = !labelsOn; $('labelsBtn').setAttribute('aria-pressed', String(labelsOn)); });
+  resize(); applyLang();
   if (LANG === 'zh') loadCjkFont(rebuildGround);
   if (document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(() => { try { rebuildGround(); } catch (e) {} });
-  requestAnimationFrame(t0 => { last = t0; frame(t0); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+  window.addEventListener('pagehide', save);
+  setInterval(() => beat(perfNow()), 1000); // frames stop in a background tab; the town does not
+  requestAnimationFrame(frame);
 }
-if (typeof window !== 'undefined') window.__agentTown = { CFG, AI, DEF, IDS, COLS, ROWS, HOMES, PLACES, PLACE_IDS, WORKSPOTS, World, findPath, walkable, get S() { return S; }, beginGame, advance, fastForward, runRecap, recapSnap, buildRecap, addWish, doWhisper, doTalk, talkTargets, talkLeft, validateBrain, menuFor, parseWish, brainStatus, pureMode, nightMult, owner, asleep, isFriend, regionOf, snapshot, restore,
-  STR, t, setLang, get lang() { return LANG; }, setPixel, get pixel() { return pixelMode; }, buildPrompt, dispName, wlen, showPub: id => { ui.pub = id; ui.sig.pub = null; renderPub(); },
-  get cam() { return cam; }, fitWorld, recenter, setView, workTiles };
-if (typeof window !== 'undefined') window.__agentTownRender = now => { if (S) { draw(now); workTiles(now); draw(now); renderUI(); } };
-try { window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(() => (S ? snapshot() : {})); } catch (e) {}
+// Test hook. It exists only when a test page defines window.__AGENT_TOWN_TEST__ before this script runs; a normal page exposes nothing.
+if (typeof window !== 'undefined' && window.__AGENT_TOWN_TEST__) Object.defineProperties(window.__AGENT_TOWN_TEST__, Object.getOwnPropertyDescriptors({ CFG, REAL_MS_PER_TOWN_MINUTE, CLOCK, AI, DEF, DEFS, IDS, COLS, ROWS, HOMES, PLACES, PLACE_IDS, WORKSPOTS, World, TownLens, ObserverUI, SITE, SITE_OBJ, STR, KEY,
+  findPath, walkable, regionOf, advance, liveTick, beat, validateBrain, menuFor, brainStatus, pureMode, asleep, isFriend, snapshot, restore, save, buildPrompt, dispName, wlen, t, setLang, setPixel, inspect, hitTest, buildingOf, areaName, toScreen, P,
+  reset: () => { S = freshState(); CLOCK.real = null; cam.init = false; UI.follow(null); }, render: now => { draw(now); workTiles(now); draw(now); UI.render(); },
+  get S() { return S; }, get UI() { return UI; }, get cam() { return cam; }, get lang() { return LANG; }, get pixel() { return pixelMode; } }));
 const hot = (typeof window !== 'undefined' && window.claude && window.claude.hot) || null;
+try { hot && hot.snapshot && hot.snapshot(() => (S ? snapshot() : {})); } catch (e) {}
 if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});

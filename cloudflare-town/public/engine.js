@@ -3894,6 +3894,8 @@ return { defs: D, Q, sh, rngOf, roof, slab, tree, SHOPS: Object.keys(SHOPS), STY
 })();
 
 
+const KIT_PIECE = new Map(Object.entries(JK.defs).map(([id, d]) => [d.draw, id]));
+
 // Wrap resident() so PixelCtx draws crisp 8-bit NES sprites at any scale
 const _origResident = resident;
 const _pixelResident = function (c, o, cx, cy) {
@@ -4201,6 +4203,7 @@ const peakTop = (() => { let m = 0; for (let y = 0; y <= ROWS; y++) for (let x =
 return { S, COLS, ROWS, CH, CW, CR, G, KN, ZN, REG, OCC, OBJ, DEC, CHUNKS, zones, REGIONS, STREETS, TCOL, TYPES, render, drawObj, info, counts, zoneKit: !!ZK, zkCount: {}, BASEC, FOLK, elev, pick, H, MAXH, BOUNDS: [-ROWS * 32 - 64, -Math.ceil(peakTop) - 120, COLS * 32 + 64, (COLS + ROWS) * 16 + SK + 40] };
 })();
 
+    for (const o of World.OBJ) if (o.f) o.kit = KIT_PIECE.get(o.f); // so that a viewer can tell what it is
     return World;
     }
     // Data-driven World runtime for real-world OSM-generated Agent Town maps.

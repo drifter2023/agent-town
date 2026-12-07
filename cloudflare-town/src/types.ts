@@ -59,16 +59,6 @@ export interface Leanings {
   adventurous: number; // 0..1
 }
 
-export interface Wish {
-  id: string;
-  residentId: string;
-  text: string;
-  status: 'new' | 'accepted' | 'declined' | 'done';
-  progress: number; // 0..1
-  createdTick: number;
-  note?: string;
-}
-
 export interface ResidentFact {
   id: string;
   about: string;
@@ -103,14 +93,41 @@ export interface Resident {
   aiOnline: boolean;
   lastAiTick: number;
   facts: ResidentFact[];
-  pendingWhisper: string | null;
+  trail: Array<[number, number]>; // tiles walked during the latest minute, so a viewer can draw the walk smoothly
+  talk: { withId: string; untilTick: number } | null;
 }
+
+/** What a resident is up to, in one word. The observer page groups and colours residents by it. */
+export type ResidentState = 'asleep' | 'home' | 'work' | 'walk' | 'talk' | 'out';
 
 export interface JournalEntry {
   tick: number;
-  kind: 'event' | 'gossip' | 'wish' | 'whisper' | 'talk';
-  who: string;
+  kind: 'event' | 'activity' | 'gossip' | 'chat';
+  ids: string[]; // the residents it is about; empty for town events
+  zoneId?: string;
   text: string;
+}
+
+export interface ResidentView {
+  id: string;
+  name: string;
+  species: string;
+  role: string;
+  color: string;
+  x: number;
+  y: number;
+  trail: Array<[number, number]>;
+  state: ResidentState;
+  activity: string;
+  homeZoneId: string;
+  workZoneId: string;
+  workFrom: number;
+  workTo: number;
+  coins: number;
+  needs: Needs;
+  bubble: { text: string; untilTick: number } | null;
+  facts: number;
+  heard: string | null; // the latest story someone told them
 }
 
 export interface TownSnapshot {
@@ -119,25 +136,8 @@ export interface TownSnapshot {
   tick: number;
   day: number;
   timeStr: string;
-  cols: number;
-  rows: number;
-  zones: ZoneDef[];
-  residents: Array<{
-    id: string;
-    name: string;
-    species: string;
-    role: string;
-    color: string;
-    x: number;
-    y: number;
-    activity: string;
-    aiOnline: boolean;
-    coins: number;
-    needs: Needs;
-    bubble: { text: string; untilTick: number } | null;
-    factCount: number;
-  }>;
-  wishes: Wish[];
+  realMsPerGameMinute: number;
+  residents: ResidentView[];
   journal: JournalEntry[];
 }
 
@@ -146,7 +146,7 @@ export interface TickDiff {
   tick: number;
   day: number;
   timeStr: string;
-  residents: TownSnapshot['residents'];
+  residents: ResidentView[];
   newJournal: JournalEntry[];
 }
 
@@ -154,6 +154,4 @@ export interface Env {
   TOWN: DurableObjectNamespace;
   ASSETS?: Fetcher;
   DEFAULT_TOWN?: string;
-  TICK_MS?: string;
-  KEY_ENCRYPTION_SECRET?: string;
 }

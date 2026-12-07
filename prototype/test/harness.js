@@ -1,262 +1,194 @@
-// Headless check of the Agent Town prototype. Usage: node harness.js [none|valid|garbage|denied]
-const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
-const mode = process.argv[2] || 'none';
-const html = fs.readFileSync(path.join(__dirname, '..', 'agent-town-prototype.html'), 'utf8');
-const js = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
-
-const drawn = []; // every text painted on a canvas
-function ctx2d() { const t = {}; return new Proxy(t, { get(o, k) { if (k === 'fillText') return s => { drawn.push(String(s)); }; if (k === 'getTransform') return () => ({ a: 1, b: 0, c: 0, d: 1 }); if (k === 'measureText') return () => ({ width: 40 }); if (k === 'getImageData') return () => ({ data: new Uint8ClampedArray(16) }); if (k in o) return o[k]; return () => {}; }, set(o, k, v) { o[k] = v; return true; } }); }
-class El {
-  constructor(tag) { this.tagName = tag; this.children = []; this.style = {}; this.listeners = {}; this.hidden = false; this.value = ''; this._text = ''; this.className = ''; this.attrs = {}; this.width = 300; this.height = 150; this.clientWidth = 0; this.clientHeight = 0; this.scrollTop = 0; this.scrollHeight = 0; }
-  set textContent(v) { this._text = v; this.children = []; } get textContent() { return this._text; }
-  append(...k) { this.children.push(...k); } appendChild(k) { this.children.push(k); }
-  addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
-  setAttribute(k, v) { this.attrs[k] = v; } getAttribute(k) { return this.attrs[k]; }
-  getContext() { return this._c || (this._c = ctx2d()); } getBoundingClientRect() { return { left: 0, top: 0, width: 760, height: 500 }; } focus() {} remove() {} scrollIntoView() {}
-}
-const els = {}, store = new Map();
+// Headless check of Agent Town, observer edition. Usage: node harness.js [none|valid|garbage|denied]
+// The page moves at 1 town minute per real second; only these tests step it faster, by calling advance() on the test hook.
+const crypto = require('crypto'), { html, body, js, boot, checker } = require('./dom.js');
+const mode = process.argv[2] || 'none', assert = checker();
 let calls = 0, prompts = [];
-const sampleValid = async (input) => {
+const sampleValid = async input => {
   calls++; const p = input[0].content; prompts.push(p);
-  const nw = (p.match(/new wish:\n<heard>"([^"]*)"/) || [])[1] || '';
-  if (/beach/i.test(nw)) return { text: '{"thought": "The sea!", "say": "Yes, the beach.", "action": {"type": "stay", "target": ""}, "wish": {"accept": true, "kind": "visit", "target": "beach"}}' };
-  if (/save/i.test(nw)) return { text: '{"thought": "Coins.", "say": "I will save.", "action": {"type": "stay", "target": ""}, "wish": {"accept": true, "kind": "save", "target": "", "amount": 200}}' };
-  if (/steal/i.test(nw)) return { text: '{"thought": "Hm.", "say": "Sure, why not.", "action": {"type": "stay", "target": ""}, "wish": {"accept": true, "kind": "open", "target": ""}}' };
-  if (p.includes('"wish":')) return { text: 'Sure. {"thought": "Tom seems steady. Worth a try.", "say": "I will go and find Tom.", "action": {"type": "talk_to", "target": "Tom"}, "wish": {"accept": true, "kind": "befriend", "target": "Tom"}}' };
-  if (p.includes('"reply"')) return { text: '{"thought": "Be friendly.", "say": "Hello! Lovely to meet you.", "action": {"type": "reply", "target": ""}}' };
-  if (p.includes('whispers privately')) return { text: '{"thought": "The beach sounds nice.", "say": "All right, the beach it is.", "action": {"type": "go_to", "target": "beach"}}' };
+  if (p.includes('"reply"')) return { text: 'Sure. {"thought": "Be friendly.", "say": "Hello! Lovely to meet you.", "action": {"type": "reply", "target": ""}}' };
   return { text: '{"thought": "A walk in the park after work.", "say": "", "action": {"type": "go_to", "target": "the park"}}' };
 };
 const sampleGarbage = async () => { calls++; return { text: calls % 2 ? 'I think I will just wander about, thanks!' : '{"thought": "x", "action": {"type": "fly_away", "target": "moon"}}' }; };
 const sampleDenied = async () => { calls++; const e = new Error('no'); e.code = 'not_granted'; throw e; };
 const sample = { valid: sampleValid, garbage: sampleGarbage, denied: sampleDenied }[mode];
-global.window = { devicePixelRatio: 1, innerWidth: 1200, addEventListener() {}, claude: sample ? { use: async () => sample } : undefined };
-global.document = { getElementById: id => els[id] || (els[id] = new El(id)), createElement: t => new El(t), createTextNode: t => ({ text: t }), addEventListener() {}, hidden: false };
-// static labels: the elements in the page's HTML that carry data-i18n attributes
-const i18nEls = (html.slice(0, html.indexOf('<script>')).match(/<[a-z0-9]+\b[^>]*\bdata-i18n[^>]*>/g) || []).map(tag => {
-  const attrs = {}; tag.replace(/([a-z0-9-]+)="([^"]*)"/g, (m, k, v) => { attrs[k] = v; return m; });
-  const e = attrs.id ? document.getElementById(attrs.id) : new El('static'); Object.assign(e.attrs, attrs); return e;
-});
-document.querySelectorAll = sel => { const a = sel.replace(/[\[\]]/g, ''); return i18nEls.filter(e => e.attrs[a] != null); };
-global.localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
-global.requestAnimationFrame = () => 0;
-
-const assert = (c, msg) => { console.log((c ? 'PASS  ' : 'FAIL  ') + msg); if (!c) process.exitCode = 1; };
 const yieldNow = () => new Promise(r => setImmediate(r));
 
 (async () => {
-  vm.runInThisContext(js, { filename: 'page.js' });
-  const T = window.__agentTown; await yieldNow(); await yieldNow();
-  assert(els.startCard.hidden === false && T.S === null, 'no save: start screen shown, 3 starters: ' + els.starters.children.length);
-  // 240x168 world & full reachability check
+  const page = boot({ claude: sample ? { use: async () => sample } : undefined }), { T, els, store, drawn } = page;
+  await yieldNow(); await yieldNow();
+  const S = () => T.S, txt = id => els[id].textContent, run = async n => { for (let i = 0; i < n; i++) { T.advance(1); if (sample) await yieldNow(); } };
+
+  // ---------- observer only ----------
+  assert(S() && S().tick === 360 && txt('clock') === 'Day 1, 6:00 AM', 'the town runs as soon as the page opens: no start screen, no resident to take over');
+  const ids = [...body.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]), controls = [...body.matchAll(/<(button|input|select|textarea|form)\b[^>]*>/g)];
+  const view = ['freeCam', 'tabTown', 'tabWho', 'more', 'chaseStop', 'openRoster', 'openBook', 'zoomOut', 'zoomIn', 'zoomFit', 'labelsBtn', 'pixelBtn', 'langEn', 'langZh', 'hidePanels'];
+  const buttons = controls.map(m => (m[0].match(/\bid="([^"]+)"/) || [])[1]);
+  assert(controls.every(m => m[1] === 'button') && buttons.length === view.length && buttons.every(b => view.includes(b)), `the only controls on the page are ${buttons.length} view buttons: ${buttons.join(', ')}`);
+  assert(!ids.some(i => /speed|pause|play|skip|wish|whisper|talk|reset|begin|slider|recap|start/i.test(i)), 'no time, wish, whisper, talk, skip or reset elements');
+  const game = js.slice(js.indexOf('const TownLens')), gone = ['doWhisper', 'addWish', 'doTalk', 'runRecap', 'fastForward', 'nightMult', 'S.speed', 'setSpeed', 'beginGame', 'sliders', 'realMsPerMin'].filter(w => game.includes(w));
+  assert(gone.length === 0, 'no owner or time-control code is left in the built page' + (gone.length ? ': ' + gone.join(', ') : ''));
+  const bare = boot({ hook: false });
+  assert(Object.keys(bare.window).every(k => !/agentTown|AGENT_TOWN/i.test(k)), 'an ordinary page exposes no hook to the simulation: ' + Object.keys(bare.window).filter(k => !['devicePixelRatio', 'innerWidth', 'innerHeight', 'addEventListener', 'claude'].includes(k)).join(', '));
+  { // press every key and every button: the town must not notice
+    const strip = s => { s = T.snapshot(); delete s.savedAt; delete s.zoom; delete s.lang; return JSON.stringify(s); }, before = strip();
+    for (const k of [' ', 'Enter', 'p', 'P', 's', 'r', '1', '2', '3', '.', ',', '>', '<', '+', '-', '0', 'h', 'h', 'ArrowLeft', 'ArrowUp', 'Escape']) page.key(k);
+    for (const b of [...buttons, ...buttons]) if (!['langEn', 'langZh'].includes(b)) els[b].fire('click');
+    els.map.fire('pointerdown', { pointerId: 1, clientX: 500, clientY: 400, button: 0 }); els.map.fire('pointermove', { pointerId: 1, clientX: 560, clientY: 430 }); els.map.fire('pointerup', { pointerId: 1, clientX: 560, clientY: 430 });
+    els.map.fire('wheel', { deltaY: -200, deltaMode: 0, clientX: 600, clientY: 400 });
+    T.UI.follow('hana'); T.UI.follow(null);
+    assert(strip() === before && S().tick === 360, 'keys, buttons, dragging, zooming and following change nothing in the simulation');
+  }
+
+  // ---------- one town minute = one real second ----------
+  assert(T.REAL_MS_PER_TOWN_MINUTE === 1000, 'the pace is a constant: 1000 real ms per town minute');
+  {
+    const p = boot(), t0 = p.T.S.t; p.frame(16); const a = p.T.S.t; let ms = 0;
+    for (let i = 0; i < 600; i++) { const d = [16.7, 16.7, 33, 8, 120][i % 5]; p.frame(d); ms += d; }
+    assert(a === t0 && Math.abs((p.T.S.t - a) - ms / 1000) < 1e-6, `uneven frames: ${(ms / 1000).toFixed(2)} real seconds moved the town ${(p.T.S.t - a).toFixed(2)} minutes`);
+    const b = p.T.S.t; p.frame(45000); assert(Math.abs(p.T.S.t - b - 45) < 1e-6, 'a 45 s stall is made up minute by minute, so the clock stays on real time');
+    const c = p.T.S.t, beat = p.timers.find(x => x.ms === 1000); for (let i = 0; i < 30; i++) { p.clock.now += 1000; beat.f(); }
+    assert(Math.abs(p.T.S.t - c - 30) < 1e-6, 'a background tab (no frames, only the 1 s timer) keeps the same pace');
+    const d = p.T.S.t; p.frame(3 * 3600 * 1000); assert(p.T.S.t === d, 'after hours of sleep the town goes on from where it was: no fast-forward');
+    while (p.T.S.tick % 1440 !== 180) p.T.advance(1);
+    const allIn = p.T.IDS.every(id => p.T.S.res[id].inside); p.frame(16); const n = p.T.S.t; for (let i = 0; i < 100; i++) p.frame(100);
+    assert(allIn && Math.abs(p.T.S.t - n - 10) < 1e-6, 'at 3 AM with everyone asleep indoors, 10 real seconds are still 10 town minutes');
+    p.T.save(); const sv = JSON.parse(p.store.get(p.T.KEY)); sv.savedAt -= 5 * 3600 * 1000; const q = boot({ stored: { [p.T.KEY]: JSON.stringify(sv) } }); q.frame(16);
+    assert(q.T.S.tick === sv.tick, 'reopening the page five hours later resumes at the saved minute, without skipping or a recap');
+  }
+
+  // ---------- the world ----------
   assert(T.COLS === 240 && T.ROWS === 168 && T.World.OBJ.every(o => o.t !== 'r'), 'world is 240x168 with 0 static decorative residents');
-  const anchor = [121, 100], badTiles = [];
-  assert(T.walkable(anchor[0], anchor[1]), 'Main Avenue / Central Park anchor tile (121,100) is walkable');
-  const checkSpot = (label, pt) => {
-    if (!T.walkable(pt[0], pt[1]) || T.findPath(anchor[0], anchor[1], pt[0], pt[1]) === null) badTiles.push(`${label}@(${pt[0]},${pt[1]})`);
-  };
-  let checkedSpots = 0;
-  for (const id of T.IDS) { const hm = T.HOMES[T.DEF[id].home]; hm.spots.forEach((pt, idx) => { checkedSpots++; checkSpot(`home:${id}[${idx}]`, pt); }); }
-  for (const k of T.PLACE_IDS) T.PLACES[k].spots.forEach((pt, idx) => { checkedSpots++; checkSpot(`place:${k}[${idx}]`, pt); });
-  for (const k in T.WORKSPOTS) T.WORKSPOTS[k].forEach((pt, idx) => { checkedSpots++; checkSpot(`work:${k}[${idx}]`, pt); });
-  assert(badTiles.length === 0 && checkedSpots > 100, `all ${checkedSpots} home doorsteps, PLACES spots (${T.PLACE_IDS.length} POIs) and WORKSPOTS are walkable & reachable via A*` + (badTiles.length ? '; failed: ' + badTiles.slice(0, 8).join(', ') : ''));
-  console.log('AI state:', T.AI.state);
-  T.CFG.autoGapMs = 0; T.CFG.aiRealMinCap = 1e9;
-  T.beginGame('mei', 'Mei');
-  const S = () => T.S, me = () => T.owner();
-  T.addWish('Make friends with Tom'); T.addWish('Save 200 coins'); T.addWish('Visit the beach');
-  assert(T.addWish('A fourth wish') === null, 'a fourth active wish is refused');
-  const sched = {}, hourCalls = {}; let maxHour = 0, errs = 0, evOut = 0, evN = 0, nightMultOk = true, sawNightFast = false, sawDayNormal = false;
-  const check = h => { sched[h] = T.IDS.map(id => { const r = S().res[id]; return r.act ? r.act.type + (r.act.arrived ? '' : '>') : '-'; }); };
+  const anchor = [121, 100], badTiles = []; let spots = 0;
+  const checkSpot = (label, pt) => { spots++; if (!T.walkable(pt[0], pt[1]) || T.findPath(anchor[0], anchor[1], pt[0], pt[1]) === null) badTiles.push(`${label}@(${pt[0]},${pt[1]})`); };
+  for (const id of T.IDS) T.HOMES[T.DEF[id].home].spots.forEach((pt, i) => checkSpot(`home:${id}[${i}]`, pt));
+  for (const k of T.PLACE_IDS) T.PLACES[k].spots.forEach((pt, i) => checkSpot(`place:${k}[${i}]`, pt));
+  for (const k in T.WORKSPOTS) T.WORKSPOTS[k].forEach((pt, i) => checkSpot(`work:${k}[${i}]`, pt));
+  assert(T.walkable(...anchor) && badTiles.length === 0 && spots > 100, `all ${spots} home, place and work spots are walkable and reachable` + (badTiles.length ? '; failed: ' + badTiles.slice(0, 8).join(', ') : ''));
+
+  // ---------- two days on their own ----------
+  T.CFG.autoGapMs = 0; T.CFG.aiRealMinCap = 1e9; T.reset();
+  const sched = {}; let maxHour = 0, errs = 0, evOut = 0, evN = 0; const cafe = new Set(), cafeObj = T.SITE_OBJ.cafe;
   for (let i = 0; i < 2880; i++) {
     try { T.advance(1); } catch (e) { errs++; console.log('EXC at tick', S().tick, e.stack.split('\n').slice(0, 4).join(' | ')); if (errs > 3) break; }
     if (sample) await yieldNow();
     maxHour = Math.max(maxHour, S().ai.count);
     const mod = S().tick % 1440, day = Math.floor(S().tick / 1440) + 1, hr = Math.floor(mod / 60);
     if (hr >= 17 && hr <= 20) { evOut += T.IDS.filter(id => !S().res[id].inside).length; evN++; }
-    const allIn = T.IDS.every(id => S().res[id].inside);
-    if (T.nightMult() !== (allIn && S().speed < 60 ? 6 : 1)) nightMultOk = false;
-    if (T.nightMult() === 6) sawNightFast = true;
-    if (T.nightMult() === 1 && !allIn) sawDayNormal = true;
-    if (mod % 30 === 0) { try { window.__agentTownRender && window.__agentTownRender(i * 100); } catch (e) { errs++; console.log('RENDER EXC', e.stack.split('\n').slice(0, 3).join(' | ')); } }
-    if (day === 2 && [180, 630, 780, 1140].includes(mod)) check(mod / 60);
+    if (mod % 30 === 0) { try { T.render(i * 100); } catch (e) { errs++; console.log('RENDER EXC', e.stack.split('\n').slice(0, 3).join(' | ')); } const m = T.inspect(cafeObj); cafe.add(m.status + ' / ' + m.people.map(p => p.name).join('+')); }
+    if (day === 2 && [180, 630, 780, 1140].includes(mod)) sched[mod / 60] = T.IDS.map(id => { const r = S().res[id]; return r.act ? r.act.type + (r.act.arrived ? '' : '>') : '-'; });
     for (const id of T.IDS) { const r = S().res[id]; for (const k in r.needs) if (!(r.needs[k] >= 0 && r.needs[k] <= 100)) { errs++; console.log('bad need', id, k, r.needs[k]); } if (!(r.coins >= 0)) { errs++; console.log('bad coins', id); } }
   }
-  assert(errs === 0, 'ran 2 game days with no exceptions or bad values; now ' + `Day ${Math.floor(S().tick / 1440) + 1}`);
-  console.log('schedule day 2  ids:', T.IDS.join(','));
+  assert(errs === 0, 'ran 2 town days with no exceptions or bad values; now Day ' + (Math.floor(S().tick / 1440) + 1));
   for (const h in sched) console.log('  hour', h, sched[h].join(','));
   assert(sched[3].every(a => a === 'sleep'), 'everyone asleep at 3 AM');
-  assert(sched[10.5].filter(a => a.startsWith('work')).length >= 8, 'most residents at work at 10:30 AM: ' + sched[10.5].filter(a => a.startsWith('work')).length + ' of 10');
+  const working = sched[10.5].filter(a => a.startsWith('work')).length;
+  assert(working >= 8, 'most residents at work at 10:30 AM: ' + working + ' of ' + T.IDS.length);
   assert(sched[19].filter(a => a.startsWith('work')).length <= 2 && sched[19].some(a => /relax|coffee|rest|seek|eat/.test(a)), 'free time in the evening');
-  // gossip
+  assert(evOut / evN >= 4, 'evening liveliness (hours 17-20, average outdoors >= 4): ' + (evOut / evN).toFixed(2));
   const holders = {}; for (const id of T.IDS) for (const f in S().res[id].facts) (holders[f] = holders[f] || []).push([id, S().res[id].facts[f]]);
-  const spread = Object.values(holders).filter(h => h.some(x => x[1].depth >= 1)), deep = Object.values(holders).filter(h => h.some(x => x[1].depth >= 2));
-  const drift = Object.values(holders).filter(h => new Set(h.map(x => x[1].text)).size > 1);
+  const H = Object.values(holders), spread = H.filter(h => h.some(x => x[1].depth >= 1)), deep = H.filter(h => h.some(x => x[1].depth >= 2)), drift = H.filter(h => new Set(h.map(x => x[1].text)).size > 1), partial = H.filter(h => h.length < T.IDS.length).length;
   assert(spread.length > 0, `gossip spread: ${spread.length} facts were passed on, ${deep.length} reached a third hand, ${drift.length} changed on the way`);
-  if (drift[0]) console.log('  drift example:', [...new Set(drift[0].map(x => x[1].text))].join('  ->  '));
-  const partial = Object.values(holders).filter(h => h.length < T.IDS.length).length;
-  assert(partial > 0, `no shared knowledge: ${partial} of ${Object.keys(holders).length} facts are known to only some residents`);
-  // wishes
-  for (const w of S().wishes) console.log('  wish:', JSON.stringify({ text: w.text, status: w.status, kind: w.kind, p: +w.p.toFixed(2), note: w.note, answer: w.answer }));
-  const fw = S().wishes.find(w => /Tom/.test(w.text));
-  assert(fw && (fw.status === 'done' || (fw.status === 'accepted' && fw.p > 0)), 'wish "Make friends with Tom" made progress; Mei->Tom ' + JSON.stringify(me().rel.tom));
-  assert(S().wishes.find(w => /beach/.test(w.text)).status === 'done', 'wish "Visit the beach" was fulfilled');
-  assert(S().diary.length >= 2, 'nightly diary written: ' + S().diary.length + ' entries'); console.log('  diary:', S().diary[0].text);
-  console.log('  thoughts:', S().thoughts.slice(0, 3).map(t => (t.ai ? '[AI] ' : '[routine] ') + t.text).join(' / '));
-  // forbidden wish and whisper
-  S().wishes = S().wishes.filter(w => w.status !== 'done').slice(0, 1); const bad = T.addWish('Steal coins from Tom');
-  // recap via skip
-  const rc = T.runRecap(60, 'One game hour later');
-  assert(rc.mins === 60 && els.recapCard.hidden === false && Array.isArray(rc.did) && rc.wishes.length > 0, 'skip ahead builds a recap: ' + JSON.stringify({ did: rc.did.length, met: rc.met, coins: rc.coins, rel: rc.rel.length, wishes: rc.wishes.map(w => w.line) }));
-  console.log('  forbidden wish ->', bad.status, '|', bad.answer);
-  assert(bad.status === 'declined', 'a wish about stealing is declined, even if the AI says yes');
-  // reload with elapsed time
-  const snap = T.snapshot(); snap.savedAt = Date.now() - 3 * 3600 * 1000; const before = snap.tick;
-  assert(T.restore(JSON.parse(JSON.stringify(snap))), 'saved state restores');
-  const rc2 = T.runRecap(Math.min(1440, Math.floor((Date.now() - T.S.savedAt) / T.CFG.realMsPerMin)), 'While you were away');
-  assert(T.S.tick - before === 864 && rc2.mins === 864, 'return after 3 real hours fast-forwards 864 game minutes and recaps: met ' + JSON.stringify(rc2.met) + ', coins ' + rc2.coins.join(' to '));
-  // talk limit
-  let guard = 0; while (!T.talkTargets().length && guard++ < 1440) { T.advance(1); if (sample) await yieldNow(); }
-  const tgt = T.talkTargets()[0]; assert(!!tgt, 'someone within hearing range to talk to: ' + (tgt && tgt.name) + ' at ' + T.S.tick);
-  if (tgt) {
-    const res = []; for (let i = 0; i < 8; i++) res.push(await T.doTalk(tgt.id, i === 0 ? 'Hello! Any news?' : 'Where is Tom?'));
-    console.log('  talk results:', res.join(','), '| log:', T.S.talkLog.slice(-4).map(m => m.text).join(' / '));
-    assert(res.slice(0, 6).every(x => x === 'reply' || x === 'ignored') && res[6] === 'limit' && res[7] === 'limit', '6 lines per game hour, then blocked');
-    assert(Object.values(tgt.facts).some(f => /visitor with Mei/.test(f.text)) && tgt.mem.some(m => /visitor/.test(m.text)), 'the player line is stored as quoted speech the listener may pass on');
+  assert(partial > 0, `no shared knowledge: ${partial} of ${H.length} facts are known to only some residents`);
+
+  // ---------- following residents ----------
+  T.render(1);
+  const rows = els.people.children.map(li => li.children[0]);
+  assert(rows.length === T.IDS.length && T.IDS.every((id, i) => rows[i].textContent.includes(T.dispName(id)) && rows[i].children[1].children[1].textContent && rows[i].children[1].children[2].textContent), `the residents panel lists all ${rows.length} with what each is doing and where: ${rows[0].children[1].children.map(c => c.textContent).join(' | ')}`);
+  await run(600); page.frame(16);
+  const centre = id => { const r = S().res[id], p = T.P(r.fx + 0.5, r.fy + 0.5), q = T.toScreen(p[0], p[1] - 24), e = T.UI.insets(); return Math.hypot(q[0] - (1280 + e.l - e.r) / 2, q[1] - (800 + e.t - e.b) / 2); };
+  const click = id => { els.people.children[T.IDS.indexOf(id)].children[0].fire('click'); };
+  click('mei'); const far = centre('mei'), path = []; for (let i = 0; i < 70; i++) { const b = T.cam.x; page.frame(16); path.push(Math.abs(T.cam.x - b)); }
+  assert(T.UI.following === 'mei' && far > 60 && centre('mei') < 12 && Math.max(...path) < far * 0.2 / Math.min(1, T.cam.z), `clicking a resident glides the camera over (${Math.round(far)} px away to ${centre('mei').toFixed(1)} px, no jump)`);
+  assert(!els.chase.hidden && /Mei/.test(txt('chaseName')) && els.people.children[T.IDS.indexOf('mei')].children[0].attrs['aria-pressed'] === 'true', 'the dock and the list show who is being followed: ' + txt('chaseName') + ', ' + txt('chaseAct'));
+  let worst = 0; for (let i = 0; i < 1500; i++) { page.frame(40); worst = Math.max(worst, centre('mei')); } assert(worst < 120, `the camera stays with the resident for a minute of walking and working (never more than ${Math.round(worst)} px off)`);
+  const meiPast = T.S.res.mei.hist.length; assert(!els.who.hidden && /Right now/.test(txt('who')) && meiPast > 10 && els.events.children.length > 10, `while following: what Mei does now, and ${meiPast} entries of what Mei did before: ${els.events.children.slice(1, 4).map(l => l.textContent).join(' | ')}`);
+  const meiEvents = txt('events'); click('tom'); for (let i = 0; i < 70; i++) page.frame(16);
+  assert(T.UI.following === 'tom' && centre('tom') < 12 && txt('events') !== meiEvents && /Tom/.test(txt('who')), 'switching straight to another resident moves the camera and the history');
+  click('tom'); const fx = T.cam.x; for (let i = 0; i < 60; i++) page.frame(100);
+  assert(T.UI.following === null && T.cam.x === fx && els.chase.hidden && els.who.hidden, 'clicking again stops following: the camera is free and stays put');
+  click('hana'); page.key('Escape'); assert(T.UI.following === null, 'Esc also stops following');
+  click('hana'); for (let i = 0; i < 70; i++) page.frame(16); els.map.fire('pointerdown', { pointerId: 1, clientX: 500, clientY: 400, button: 0 }); els.map.fire('pointermove', { pointerId: 1, clientX: 560, clientY: 430 }); els.map.fire('pointerup', { pointerId: 1, clientX: 560, clientY: 430 }); T.UI.render();
+  assert(T.UI.following === null && T.UI.reading === 'hana' && !els.who.hidden, 'dragging the map frees the camera but keeps the page being read');
+  els.tabTown.fire('click'); assert(els.who.hidden && S().log.length > 50 && els.events.children.length > 40 && !els.more.hidden, `town history: ${S().log.length} entries, newest first, with more on request`);
+  const n0 = els.events.children.length; els.more.fire('click'); assert(els.events.children.length > n0, 'earlier entries can be opened: ' + n0 + ' to ' + els.events.children.length);
+  assert(T.IDS.every(id => S().res[id].diary.length >= 2), 'every resident writes a nightly diary page: ' + S().res.mei.diary.length + ' for Mei');
+
+  // ---------- tooltips ----------
+  const L = T.TownLens, objs = T.World.OBJ, first = k => objs.find(o => L.keyOf(o) === k), uncat = [...new Set(objs.filter(o => !L.entry(o)).map(L.keyOf))];
+  assert(uncat.length === 0, `all ${objs.length} buildings and objects on the map have a name and a type` + (uncat.length ? ', except ' + uncat.slice(0, 8).join(', ') : ''));
+  const thin = objs.map(T.inspect).filter(m => !m.name || !m.type || !m.category || !m.place || !m.status || /undefined|\{|area\./.test(JSON.stringify(m).replace(/[{}]/g, c => (c === '{' ? '' : ''))));
+  assert(thin.length === 0, 'every one says what it is, its category, its area and its current status' + (thin.length ? ': ' + JSON.stringify(thin[0]) : ''));
+  assert(Object.keys(T.SITE_OBJ).length === 9 + Object.keys(T.HOMES).length, 'every workplace and home of the simulation is tied to its own building: ' + Object.keys(T.SITE_OBJ).join(', '));
+  assert(cafe.size >= 4 && [...cafe].some(s => /Open/.test(s)) && [...cafe].some(s => /Closed/.test(s)) && [...cafe].some(s => / \/ \w/.test(s)), `the café's tooltip follows the simulation: ${cafe.size} different states in two days, such as "${[...cafe].find(s => / \/ \w/.test(s))}"`);
+  T.reset(); const at = async m => { while (S().tick % 1440 !== m) await run(1); };
+  const home = T.SITE_OBJ[T.DEF.mei.home]; await at(400); const h1 = T.inspect(home); await at(630); const h2 = T.inspect(home); await at(1430); const h3 = T.inspect(home);
+  assert(h1.people.length > 0 && new Set([h1, h2, h3].map(m => m.status + JSON.stringify(m.people))).size >= 2 && /sleep/i.test(h3.status), `a home knows who lives there and who is in: ${h2.name}: "${h2.status}" at 10:30, "${h3.status}" at 23:50`);
+  const lamp = objs.find(o => L.entry(o).beh === 'lamp'), seat = objs.find(o => L.entry(o).beh === 'seat'); const l3 = T.inspect(lamp).status; await at(720); const l1 = T.inspect(lamp).status;
+  assert(lamp && l1 !== l3, `objects change too: ${T.inspect(lamp).name}: "${l1}" at noon, "${l3}" at night`);
+  { const r = S().res.mei, keep = { fx: r.fx, fy: r.fy, inside: r.inside, act: r.act }, free = T.inspect(seat); Object.assign(r, { fx: seat.x, fy: seat.y, inside: false, act: { type: 'relax', arrived: true, place: 'park' } }); const used = T.inspect(seat); Object.assign(r, keep); assert(free.status !== used.status && /Mei/.test(used.status), `${free.name}: "${free.status}", then "${used.status}" when Mei sits there`); }
+  // hit-testing across pan and zoom: a point on a building's front wall finds that building
+  let hits = 0, tries = 0; T.UI.follow(null);
+  for (const id in T.SITE_OBJ) for (const z of [0.4, 0.85, 1.4]) {
+    const o = T.SITE_OBJ[id], p = T.P(o.x + o.w - 0.5, o.y + o.h - 0.3); T.cam.z = z; T.cam.x = p[0] + 37; T.cam.y = p[1] - 21; page.frame(1);
+    const q = T.toScreen(p[0], p[1] - 10), h = T.hitTest(q[0], q[1]); tries++; if (h && (h.object === o || h.resident)) hits++; else if (h && h.object && h.object.s > o.s) hits++; // something really stands in front
   }
-  // whisper (ensure a fresh game hour if the talk-limit test above used up the hourly AI cap)
-  if (T.S.ai.count >= T.CFG.aiHourCap) { T.advance(60); if (sample) await yieldNow(); }
-  guard = 0; while ((T.asleep(me()) || me().conv) && guard++ < 1440) T.advance(1);
-  await T.doWhisper('Please go to the beach today'); console.log('  whisper log:', T.S.whisperLog.slice(-2).map(m => m.text).join(' / '));
-  assert(T.S.whisperLog.length >= 2 && T.S.whisperLog[T.S.whisperLog.length - 1].text.length > 1, 'whisper gets an answer');
-  // validation unit checks
-  const r = me(), menu = T.menuFor(r, 'plan');
+  assert(hits === tries, `hit-testing finds the building under the cursor at three zoom levels: ${hits} of ${tries}`);
+  { const o = cafeObj, p = T.P(o.x + o.w - 0.5, o.y + o.h - 0.3); T.cam.z = 1; T.cam.x = p[0]; T.cam.y = p[1]; page.frame(1); const q = T.toScreen(p[0] - 30, p[1] - 60); // well above the heads of whoever is having lunch there
+    els.map.fire('pointermove', { pointerId: 9, pointerType: 'mouse', clientX: q[0], clientY: q[1] }); page.frame(16);
+    const shown = !els.tip.hidden && txt('tip'); els.map.fire('pointerleave', { pointerType: 'mouse' }); page.frame(16); assert(shown && /Café|Cafe/.test(shown) && els.tip.hidden, 'pointing at the café opens its tooltip and leaving the map closes it: ' + shown); }
+  let outside = 0; for (let x = 0; x <= 1280; x += 40) for (let y = 0; y <= 800; y += 40) { const [a, b] = T.ObserverUI.placeTip(x, y, 280, 190, 1280, 800); if (a < 0 || b < 0 || a + 280 > 1280 || b + 190 > 800) outside++; if (x > a && x < a + 280 && y > b && y < b + 190) outside++; }
+  assert(outside === 0, 'a tooltip never leaves the window and never sits under the cursor');
+
+  // ---------- the AI brain, when there is one ----------
+  const r = S().res.mei, menu = T.menuFor(r, 'plan');
   assert(T.validateBrain(r, 'plan', 'ok {"thought":"t","say":"","action":{"type":"go_to","target":"Beach"}}', menu).action.target === 'beach', 'valid JSON action passes');
-  assert(T.validateBrain(r, 'plan', 'not json at all', menu) === null && T.validateBrain(r, 'plan', '{"action":{"type":"teleport"}}', menu) === null && T.validateBrain(r, 'plan', '{"action":{"type":"go_to","target":"moon"}}', menu) === null && T.validateBrain(r, 'plan', '{"action":{"type":"talk_to","target":"Nobody"}}', menu) === null, 'garbage, unknown actions and unknown targets are rejected');
+  assert(['not json at all', '{"action":{"type":"teleport"}}', '{"action":{"type":"go_to","target":"moon"}}', '{"action":{"type":"talk_to","target":"Nobody"}}'].every(x => T.validateBrain(r, 'plan', x, menu) === null), 'garbage, unknown actions and unknown targets are rejected');
   const v = T.validateBrain(r, 'plan', '{"thought":"' + 'x'.repeat(500) + '","say":"<b>hi</b>\\n there","action":{"type":"stay"}}', menu);
   assert(v && v.thought.length === 200 && !/[<>\n]/.test(v.say), 'lengths are capped and markup is stripped');
-  // AI-mode summary
-  console.log('AI summary:', JSON.stringify({ mode, state: T.AI.state, sampleCalls: calls, ok: T.AI.ok, bad: T.AI.bad, fallbacks: T.AI.fallbacks, maxPerGameHour: maxHour, note: T.AI.note }));
-  const ai = T.IDS.filter(id => T.S.res[id].brain.ai);
-  console.log('  AI-connected:', ai.map(id => `${id}:${T.brainStatus(T.S.res[id]).color ? 'color' : 'gray'} (${T.brainStatus(T.S.res[id]).why})`).join(' | '));
-  assert(ai.length === 4 && ai.includes('mei'), '4 residents are AI-connected, including the player\'s');
-  assert(maxHour <= T.CFG.aiHourCap, 'AI calls never exceeded the cap per game hour (max ' + maxHour + ')');
-  if (mode === 'none') {
-    window.__agentTownRender(999);
-    assert(calls === 0 && T.AI.state === 'off' && T.pureMode() && T.IDS.every(id => { const st = T.brainStatus(T.S.res[id]); return st.color === true && !st.live; }), 'no AI: nothing called, pure mode draws everyone in color (not live), routine brain did everything');
-    assert(els.aiBox.hidden === true && els.pureNote.hidden === false, 'pure mode hides AI box and shows pure-mode note');
-    assert(els.pixelBtn.hidden === false, 'no dead controls: 8-bit button is visible when PixelArt is loaded');
-    const evAvg = evOut / evN;
-    assert(evAvg >= 4, 'evening liveliness (hours 17-20 avg outdoors >= 4): ' + evAvg.toFixed(2));
-    assert(nightMultOk && sawNightFast && sawDayNormal, 'night multiplier engages (6x) only when everyone is inside and speed < 60');
-  }
+  console.log('AI summary:', JSON.stringify({ mode, state: T.AI.state, sampleCalls: calls, ok: T.AI.ok, bad: T.AI.bad, fallbacks: T.AI.fallbacks, maxPerTownHour: maxHour }));
+  const ai = T.IDS.filter(id => S().res[id].brain.ai);
+  assert(ai.length === 4 && maxHour <= T.CFG.aiHourCap, '4 residents can use an AI brain and calls never exceeded the cap per town hour (max ' + maxHour + ')');
+  const plain = () => T.AI.state === 'off' && T.pureMode() && T.IDS.every(id => { const st = T.brainStatus(S().res[id]); return st.color === true && !st.live; });
+  if (mode === 'none') assert(calls === 0 && plain(), 'no AI: nothing called, everyone in colour, the routine brain did everything');
   if (mode === 'valid') {
-    assert(T.AI.ok > 0 && T.AI.bad === 0, 'valid answers accepted: ' + T.AI.ok);
-    assert(T.S.thoughts.some(t => t.ai), 'AI thoughts reach the owner');
-    assert(fw.answer === 'I will go and find Tom.' && fw.kind === 'befriend' && fw.target === 'tom', 'the AI answered the wish and its plan was validated');
-    assert(prompts.every(p => !/Make friends with Tom/.test(p.replace(/<heard>[\s\S]*?<\/heard>/g, ''))), 'player text only appears inside quoted <heard> blocks');
-    assert(ai.some(id => T.brainStatus(T.S.res[id]).color), 'AI residents with a recent good call show in color');
-    assert(/All right, the beach/.test(T.S.whisperLog[T.S.whisperLog.length - 1].text) && me().act && me().act.place === 'beach', 'whisper: AI reply used and its action applied');
+    assert(T.AI.ok > 0 && T.AI.bad === 0 && prompts.length > 0, 'valid answers accepted: ' + T.AI.ok);
+    assert(T.IDS.some(id => S().res[id].hist.some(e => e.k === 'mind')), 'AI thoughts appear in the residents\' history');
+    assert(ai.some(id => T.brainStatus(S().res[id]).color), 'AI residents with a recent good call show in colour');
+    assert(prompts.every(p => !/whispers|wish|owner|visitor/i.test(p)), 'no prompt mentions an owner, a wish or a visitor');
   }
-  if (mode === 'garbage') {
-    assert(T.AI.ok === 0 && T.AI.bad > 0 && T.AI.fallbacks > 0, 'garbage answers all rejected, routine brain took over: bad ' + T.AI.bad + ', fallbacks ' + T.AI.fallbacks);
-    assert(fw.status !== 'considering' && fw.status !== 'new' && fw.kind === 'befriend', 'the wish was still handled by keyword rules');
-    assert(ai.every(id => !T.brainStatus(T.S.res[id]).color), 'failing AI residents turn gray');
-  }
-  if (mode === 'denied') {
-    window.__agentTownRender(999);
-    assert(T.AI.state === 'off' && calls >= 1 && calls <= 2, 'permission denied: AI switches off after ' + calls + ' call(s), game carries on');
-    assert(T.pureMode() && T.IDS.every(id => { const st = T.brainStatus(T.S.res[id]); return st.color === true && !st.live; }) && els.aiBox.hidden === true && els.pureNote.hidden === false, 'permission denied falls back to pure mode: everyone in color (not live), AI box hidden, pure note shown');
-  }
+  if (mode === 'garbage') assert(T.AI.ok === 0 && T.AI.bad > 0 && T.AI.fallbacks > 0 && ai.every(id => !T.brainStatus(S().res[id]).color), 'garbage answers all rejected, the routine brain took over: bad ' + T.AI.bad + ', fallbacks ' + T.AI.fallbacks);
+  if (mode === 'denied') assert(calls >= 1 && calls <= 2 && plain(), 'permission denied: AI switches off after ' + calls + ' call(s) and the town carries on in colour');
+
   // ---------- languages ----------
   const ST = T.STR, enKeys = Object.keys(ST.en), CJK = /[⺀-鿿]/, holes = s => (s.match(/\{\w+\}/g) || []).sort().join();
-  const missing = enKeys.filter(k => !(k in ST.zh)), extra = Object.keys(ST.zh).filter(k => !(k in ST.en)), uneven = enKeys.filter(k => k in ST.zh && k !== 'rc.coinsSame' && holes(ST.en[k]) !== holes(ST.zh[k]));
-  assert(missing.length === 0 && extra.length === 0, `every English string has a Chinese one: ${enKeys.length} keys` + (missing.length ? ', missing ' + missing.slice(0, 8).join(', ') : '') + (extra.length ? ', only in zh ' + extra.slice(0, 8).join(', ') : ''));
+  const missing = enKeys.filter(k => !(k in ST.zh)), extra = Object.keys(ST.zh).filter(k => !(k in ST.en)), uneven = enKeys.filter(k => k in ST.zh && holes(ST.en[k]) !== holes(ST.zh[k]));
+  assert(missing.length === 0 && extra.length === 0, `every English string has a Chinese one: ${enKeys.length} keys` + (missing.length + extra.length ? ', check ' + [...missing, ...extra].slice(0, 8).join(', ') : ''));
   assert(uneven.length === 0, 'English and Chinese strings use the same placeholders' + (uneven.length ? ': ' + uneven.slice(0, 8).join(', ') : ''));
-  const untranslated = enKeys.filter(k => ST.zh[k] === ST.en[k] && /[A-Za-z]{3}/.test(ST.en[k])); console.log('  same text in both languages:', untranslated.join(', ') || '(none)');
-  const statKeys = i18nEls.flatMap(e => ['data-i18n', 'data-i18n-aria', 'data-i18n-ph', 'data-i18n-title'].map(a => e.attrs[a]).filter(Boolean));
-  assert(statKeys.length > 40 && statKeys.every(k => k in ST.en), `static page labels all point at real strings: ${statKeys.length}`);
-  assert(T.lang === 'en' && T.t('time.stamp', { day: 3, time: T.t('time.am', { h: 9, mm: '30' }) }) === 'Day 3, 9:30 AM' && T.t('no.such.key') === 'no.such.key', 'default language is English here; time reads "Day 3, 9:30 AM"');
-  // (d) the prompt asks for the right reply language
-  const pr = (kind, text) => T.buildPrompt(me(), kind, { text }).text, ZH = 'Reply in Simplified Chinese.', EN = 'Reply in English.';
-  assert(pr('whisper', '今天去海边走走吧').includes(ZH) && pr('whisper', 'Go to the beach today').includes(EN) && pr('talk', '你好！').includes(ZH) && pr('talk', 'Hello!').includes(EN) && pr('plan').includes(EN), 'English interface: a Chinese message is answered in Chinese, an English one in English, plans in English');
-  assert(/at most 80 characters/.test(pr('whisper', '你好')) && /at most 160 characters/.test(pr('whisper', 'hi')) && /"thought"[\s\S]*"say"[\s\S]*"action"/.test(pr('whisper', '你好')) && /go_to, with target one of: cafe/.test(pr('whisper', '你好')), 'the prompt keeps English JSON keys and menu, and halves the length limit for Chinese');
-  // switch to Chinese mid-game: what is already in the feed, thoughts and diary is shown in Chinese
-  const visible = () => { const out = [], skip = new Set(); if (els.startCard.hidden) { skip.add(els.starters); skip.add(els.startName); } if (els.recapCard.hidden) { skip.add(els.recapBody); skip.add(els.recapTitle); } if (els.pubCard.hidden) { skip.add(els.pubBody); skip.add(els.pubName); }
-    const walk = n => { if (n == null || skip.has(n)) return; if (typeof n === 'string') { out.push(n); return; } if (!(n instanceof El)) { if (n.text != null) out.push(String(n.text)); return; } if (n._text) out.push(String(n._text)); for (const a of ['aria-label', 'placeholder', 'title']) if (n.attrs[a]) out.push(n.attrs[a]); if (n.placeholder) out.push(n.placeholder); n.children.forEach(walk); };
-    new Set([...Object.values(els), ...i18nEls]).forEach(walk); return out.join('\n'); };
-  const textOf = n => { const out = []; const walk = x => { if (x == null) return; if (typeof x === 'string') out.push(x); else if (!(x instanceof El)) { if (x.text != null) out.push(String(x.text)); } else { if (x._text) out.push(String(x._text)); x.children.forEach(walk); } }; walk(n); return out.join('\n'); };
-  window.__agentTownRender(1); const feedEn = textOf(els.feed), tickBefore = T.S.tick;
-  T.setLang('zh'); window.__agentTownRender(2);
-  const feedZh = textOf(els.feed), strip = s => s.replace(/"[^"\n]*"|“[^”\n]*”|‘[^’\n]*’/g, '""');
-  assert(T.lang === 'zh' && store.get('agent-town-lang') === 'zh' && T.snapshot().lang === 'zh' && T.S.tick === tickBefore, 'one switch to Chinese: saved under its own key and in the save, game state untouched');
-  assert(/^第\d+天 (上午|下午)\d{1,2}:\d\d$/.test(els.clock._text), 'Chinese clock: ' + els.clock._text);
-  const feedLeft = (strip(feedZh).match(/[A-Za-z]{3,}/g) || []);
-  assert(CJK.test(feedZh) && feedLeft.length === 0, 'feed entries written while in English now read in Chinese' + (feedLeft.length ? ', left over: ' + [...new Set(feedLeft)].slice(0, 12).join(' ') : '')); console.log('  feed before:', feedEn.split('\n').slice(0, 2).join(' '), '| after:', feedZh.split('\n').slice(0, 2).join(' '));
-  assert(textOf(els.diary).includes('今天') || textOf(els.diary).includes('平平静静'), 'the diary written earlier reads in Chinese: ' + textOf(els.diary).split('\n')[1]);
-  // a fresh game played in Chinese
-  drawn.length = 0; prompts = [];
-  T.beginGame('mei', '小美'); T.S.wishes = [];
-  const wz = [T.addWish('和汤姆交朋友'), T.addWish('存够200金币'), T.addWish('去海滩看看')];
-  for (let i = 0; i < 17 * 60; i++) { T.advance(1); if (sample) await yieldNow(); if (i % 30 === 0) window.__agentTownRender(i * 100); }
-  if (mode !== 'valid') assert(wz[0].kind === 'befriend' && wz[0].target === 'tom' && wz[1].kind === 'save' && wz[1].amount === 200 && wz[2].kind === 'visit' && wz[2].target === 'beach', 'Chinese wishes are understood by the keyword rules: ' + wz.map(w => w.kind + (w.target ? ':' + w.target : '')).join(', '));
-  guard = 0; while (T.asleep(me()) && guard++ < 1440) T.advance(1);
-  await T.doWhisper('你今天过得怎么样？');
-  guard = 0; while (!T.talkTargets().length && guard++ < 1440) { T.advance(1); if (sample) await yieldNow(); }
-  const tz = T.talkTargets()[0]; if (tz) { await T.doTalk(tz.id, '你好！最近有什么新鲜事吗？'); await T.doTalk(tz.id, '汤姆在哪里？'); T.showPub(tz.id); }
-  T.runRecap(60, { k: 'rc.title.hour' }); window.__agentTownRender(5);
-  const aiSaid = ['The sea!', 'Yes, the beach.', 'Coins.', 'I will save.', 'Hm.', 'Sure, why not.', 'Tom seems steady. Worth a try.', 'I will go and find Tom.', 'Be friendly.', 'Hello! Lovely to meet you.', 'The beach sounds nice.', 'All right, the beach it is.', 'A walk in the park after work.']; // what the test AI answers, in English
-  const zhText = aiSaid.reduce((a, x) => a.split(x).join(''), visible()), frag = [];
-  for (const k of enKeys) { if (ST.zh[k] === ST.en[k]) continue; for (const part of ST.en[k].split(/\{\w+\}/)) { const f = part.trim(); if (f.length >= 6 && /[A-Za-z]{3}/.test(f) && zhText.includes(f)) frag.push(k + ' "' + f + '"'); } }
-  assert(frag.length === 0, 'Chinese mode after 17 game hours, whisper, talk, resident card and recap: no English sentence from the string table is on screen' + (frag.length ? ': ' + frag.slice(0, 6).join('; ') : ''));
+  const LS = L.STR; assert(Object.keys(LS.en).sort().join() === Object.keys(LS.zh).sort().join() && Object.keys(LS.en).every(k => holes(LS.en[k]) === holes(LS.zh[k])), `tooltip strings match in both languages too: ${Object.keys(LS.en).length} keys`);
+  const stat = page.tags.flatMap(e => ['data-i18n', 'data-i18n-aria', 'data-i18n-title'].map(a => e.attrs[a]).filter(Boolean));
+  assert(stat.length > 20 && stat.every(k => k in ST.en), `static page labels all point at real strings: ${stat.length}`);
+  const pr = () => T.buildPrompt(r, 'plan', {}).text; assert(pr().includes('Reply in English.'), 'English interface: plans are asked for in English');
+  await run(1440); T.UI.follow('mei'); T.render(2); const evEn = els.events.children.length, tick = S().tick; drawn.length = 0;
+  T.setLang('zh'); T.render(3);
   const allow = new Set(['Agent', 'Town', 'AGENT', 'TOWN', 'AI', 'EN', 'Claude']), latin = s => [...new Set((s.match(/[A-Za-z]{2,}/g) || []).filter(w => !allow.has(w)))];
-  if (mode !== 'valid') { // with the test AI switched on, its English answers are on screen and that is expected
-    assert(latin(zhText).length === 0, 'Chinese mode: no English words on the page besides proper nouns' + (latin(zhText).length ? ': ' + latin(zhText).slice(0, 20).join(' ') : ''));
-    assert(latin(drawn.join('\n')).length === 0 && CJK.test(drawn.join('')), 'Chinese mode: map labels and signs are in Chinese' + (latin(drawn.join('\n')).length ? ': ' + latin(drawn.join('\n')).slice(0, 20).join(' ') : ''));
-  } else assert(prompts.length > 0 && prompts.every(p => p.includes(ZH)), 'Chinese interface: every AI prompt asks for Simplified Chinese (' + prompts.length + ' prompts)');
-  assert(pr('whisper', 'Go to the beach today').includes(EN) && pr('whisper', '去海边').includes(ZH) && pr('plan').includes(ZH) && !pr('plan').includes(EN), 'Chinese interface: an English message is answered in English, a Chinese one and plans in Chinese');
-  console.log('  zh sample | where:', els.where._text, '| me:', els.meDoing._text); console.log('  zh feed:', textOf(els.feed).split('\n').slice(0, 8).join(' ')); console.log('  zh thoughts:', T.S.thoughts.slice(0, 3).map(x => x.m ? T.t(x.m.k, x.m.v) : x.text).join(' / '));
-  console.log('  zh whisper:', textOf(els.whisperLog).split('\n').join(' ')); console.log('  zh talk:', textOf(els.talkLog).split('\n').join(' ')); console.log('  zh recap:', textOf(els.recapBody).split('\n').join(' ')); console.log('  zh card:', textOf(els.pubBody).split('\n').join(' ')); console.log('  zh wishes:', textOf(els.wishList).split('\n').join(' '));
-  console.log('  zh map:', [...new Set(drawn)].slice(0, 30).join(' | '));
-  // wish length: 120 letters, or 60 Chinese characters
-  T.S.wishes = []; const longZh = T.addWish('心'.repeat(100)); T.S.wishes = []; const longEn = T.addWish('a'.repeat(200)); T.S.wishes = [];
-  assert(longZh.text.length === 60 && longEn.text.length === 120 && T.wlen('小美 Mei') === 8, 'a wish is cut at 120 letters or 60 Chinese characters');
-  // (c) and back to English
-  T.setLang('en'); window.__agentTownRender(6);
-  const typed = ['和汤姆交朋友', '存够200金币', '去海滩看看', '你今天过得怎么样？', '你好！最近有什么新鲜事吗？', '汤姆在哪里？', '中文'];
-  const enText = visible(), enLeft = typed.reduce((a, x) => a.split(x).join(''), strip(enText)).match(/[\u4E00-\u9FFF]+/g) || [];
-  assert(T.lang === 'en' && store.get('agent-town-lang') === 'en' && /^Day \d+, \d{1,2}:\d\d (AM|PM)$/.test(els.clock._text) && / coins, /.test(els.meDoing._text) && els.meName._text === 'Mei', 'back to English: clock ' + els.clock._text + ', resident ' + els.meName._text);
-  assert(enLeft.length === 0, 'back to English: nothing but the player\'s own words stays in Chinese' + (enLeft.length ? ': ' + [...new Set(enLeft)].slice(0, 12).join(' ') : ''));
-  T.beginGame('biscuit', 'Lucky'); T.setLang('zh'); const nz = [T.dispName('biscuit'), T.dispName('tom')]; T.setLang('en');
-  assert(nz[0] === 'Lucky' && nz[1] === '汤姆' && T.dispName('biscuit') === 'Lucky' && T.dispName('tom') === 'Tom', 'a name the player typed stays as typed in both languages; default names follow the language');
-  console.log('  en again | feed:', textOf(els.feed).split('\n').slice(0, 6).join(' '));
-  // 8-bit smoke test
-  let pxErr = 0;
-  try {
-    T.setPixel(true);
-    assert(T.pixel === true, '8-bit smoke test: pixel mode enabled');
-    for (let i = 0; i < 60; i++) { T.advance(1); window.__agentTownRender(10000 + i * 100); }
-    T.setPixel(false);
-    assert(T.pixel === false, '8-bit smoke test: pixel mode disabled');
-  } catch (e) { pxErr++; console.log('PIXEL EXC', e.stack.split('\n').slice(0, 4).join(' | ')); }
-  assert(pxErr === 0, '8-bit smoke test: 60 ticks + renders completed with 0 exceptions');
+  const aiSaid = ['Be friendly.', 'Hello! Lovely to meet you.', 'A walk in the park after work.'], cut = s => aiSaid.reduce((a, x) => a.split(x).join(''), s); // what the test AI answers, in English
+  assert(T.lang === 'zh' && store.get('agent-town-lang') === 'zh' && S().tick === tick && /^第\d+天 (上午|下午)\d{1,2}:\d\d$/.test(txt('clock')) && els.events.children.length === evEn, 'one switch to Chinese leaves the town untouched: ' + txt('clock'));
+  for (const id of T.IDS) { T.UI.follow(id); const left = latin(cut(page.seen())); if (left.length) assert(false, 'Chinese: English left on ' + id + '\'s page: ' + left.slice(0, 12).join(' ')); }
+  els.tabTown.fire('click'); els.more.fire('click'); els.more.fire('click'); const townZh = cut(page.seen());
+  assert(latin(townZh).length === 0 && CJK.test(townZh), 'history written while in English now reads in Chinese, for every resident and the town' + (latin(townZh).length ? ': ' + latin(townZh).slice(0, 12).join(' ') : ''));
+  await run(300); T.render(4); const signs = latin(cut(drawn.join('\n'))); assert(signs.length === 0 && CJK.test(drawn.join('')), 'Chinese: map labels, signs and speech bubbles are in Chinese' + (signs.length ? ': ' + signs.slice(0, 12).join(' ') : ''));
+  const tipZh = [...new Set(objs.flatMap(o => latin(cut(JSON.stringify(Object.values(T.inspect(o)).slice(2))))))].filter(w => !['idle', 'on', 'off', 'busy', 'name', 'act', 'still', 'true', 'false'].includes(w));
+  assert(tipZh.length === 0, 'Chinese: every building and object tooltip is in Chinese' + (tipZh.length ? ': ' + tipZh.slice(0, 12).join(' ') : '')); console.log('  zh café:', JSON.stringify(T.inspect(cafeObj)));
+  assert(pr().includes('Reply in Simplified Chinese.'), 'Chinese interface: plans are asked for in Simplified Chinese');
+  T.setLang('en'); T.render(5); const back = page.seen().replace(/中文/g, '').match(/[一-鿿]+/g) || [];
+  assert(T.lang === 'en' && /^Day \d+, \d{1,2}:\d\d (AM|PM)$/.test(txt('clock')) && back.length === 0, 'and back to English with nothing left over: ' + txt('clock') + (back.length ? ' ' + back.slice(0, 8).join(' ') : ''));
+
+  // ---------- 8-bit look, determinism ----------
+  let px = 0; try { els.pixelBtn.fire('click'); if (!T.pixel) px++; for (let i = 0; i < 60; i++) { T.advance(1); T.render(10000 + i * 100); } T.UI.follow('tom'); T.render(1); els.pixelBtn.fire('click'); if (T.pixel) px++; } catch (e) { px++; console.log('PIXEL EXC', e.stack.split('\n').slice(0, 4).join(' | ')); }
+  assert(px === 0, '8-bit look: on, 60 minutes of drawing, off, with no exceptions');
   if (mode === 'none') {
-    // 2-day fastForward determinism hash check
-    const runHash = () => {
-      T.beginGame('mei', 'Mei');
-      T.fastForward(2880);
-      const sn = T.snapshot();
-      delete sn.savedAt;
-      return crypto.createHash('sha256').update(JSON.stringify(sn)).digest('hex');
-    };
-    const h1 = runHash(), h2 = runHash();
-    assert(h1 === h2 && h1.length === 64, '2-day fastForward determinism hash matches: ' + h1.slice(0, 12));
-    // night speed-up guard at 60x
-    T.beginGame('mei', 'Mei');
-    T.fastForward(1440 - 390 + 180); // 3:00 AM day 2, everyone asleep inside
-    T.S.speed = 10; const m10 = T.nightMult();
-    T.S.speed = 60; const m60 = T.nightMult();
-    assert(T.IDS.every(id => T.S.res[id].inside) && m10 === 6 && m60 === 1, 'night multiplier is 6x at 10x speed and 1x at 60x speed when everyone is inside');
+    const hash = step => { const p = boot(); for (let t = 0; t < 2880; t += step) p.T.advance(step); const s = p.T.snapshot(); delete s.savedAt; return crypto.createHash('sha256').update(JSON.stringify(s)).digest('hex'); };
+    const a = hash(1), b = hash(1); assert(a === b, 'two separate runs of two days are identical: ' + a.slice(0, 12));
   }
   console.log(process.exitCode ? 'RESULT: FAILURES' : 'RESULT: ALL PASSED');
 })().catch(e => { console.log('HARNESS CRASH', e.stack); process.exitCode = 1; });

@@ -1,11 +1,15 @@
-import type { JournalEntry, Resident, TownPlan, TownSnapshot, Wish, ZoneDef } from './types.ts';
+import type { JournalEntry, Resident, ResidentState, ResidentView, TownPlan, TownSnapshot, ZoneDef } from './types.ts';
 import { TownGrid } from './map-grid.ts';
+
+/** The one and only pace of a town: 1 game minute = 1 real second, so a game day lasts 24 real minutes. Not configurable. */
+export const REAL_MS_PER_GAME_MINUTE = 1000;
+const JOURNAL_CAP = 600;
 
 export interface SimState {
   tick: number; // game minutes since Day 1 00:00 (starts at 7:00 AM = 420)
   residents: Resident[];
-  wishes: Wish[];
   journal: JournalEntry[];
+  chats: Record<string, number>; // "a|b" -> tick of their latest chat, so the history is not flooded
 }
 
 export function formatTime(tick: number): { day: number; timeStr: string; hour: number } {
@@ -89,21 +93,74 @@ export function createInitialState(plan: TownPlan, grid: TownGrid): SimState {
           tick: 420,
         },
       ],
-      pendingWhisper: null,
+      trail: [],
+      talk: null,
     };
   });
 
   return {
     tick: 420, // Day 1, 7:00 AM
     residents,
-    wishes: [],
-    journal: [
-      { tick: 420, kind: 'event', who: 'Town', text: `Morning breaks over ${plan.shortName} (${plan.zones.length} zones).` },
-    ],
+    journal: [{ tick: 420, kind: 'event', ids: [], text: `Morning breaks over ${plan.shortName}.` }],
+    chats: {},
   };
 }
 
-/** Deterministic routine brain tick (1 tick = 1 game minute = 12.5 real seconds). */
+/** Brings a state saved by an earlier version (with wishes, whispers and another journal) up to date. Null if it belongs to another map. */
+export function reviveState(raw: unknown, plan: TownPlan): SimState | null {
+  const old = raw as (Partial<SimState> & { wishes?: unknown }) | null;
+  if (!old || typeof old.tick !== 'number' || !Array.isArray(old.residents) || !old.residents.length) return null;
+  const zones = new Set(plan.zones.map(z => z.id));
+  if (old.residents.some(r => !zones.has(r.homeZoneId) || !zones.has(r.workZoneId))) return null;
+  const residents = old.residents.map(r => {
+    const { pendingWhisper: _gone, ...rest } = r as Resident & { pendingWhisper?: unknown };
+    return { ...rest, trail: [], talk: rest.talk ?? null } as Resident;
+  });
+  const idOf = new Map(residents.map(r => [r.name, r.id]));
+  const journal = ((old.journal ?? []) as Array<JournalEntry & { who?: string; kind: string }>)
+    .filter(e => ['event', 'activity', 'gossip', 'chat'].includes(e.kind))
+    .map(({ who, ...e }) => ({ ...e, ids: e.ids ?? String(who ?? '').split(' & ').map(n => idOf.get(n)).filter((x): x is string => !!x) }) as JournalEntry);
+  return { tick: old.tick, residents, journal, chats: old.chats ?? {} };
+}
+
+function isSleeping(r: Resident, tick: number): boolean {
+  const m = tick % 1440;
+  return m >= r.bedMin || m < r.wakeMin;
+}
+
+export function residentState(r: Resident, tick: number): ResidentState {
+  if (r.path.length > 0) return 'walk';
+  if (r.targetZoneId === r.homeZoneId && r.activity.startsWith('Sleeping')) return 'asleep';
+  if (r.talk && r.talk.untilTick > tick) return 'talk';
+  if (r.targetZoneId === r.workZoneId) return 'work';
+  return r.targetZoneId === r.homeZoneId || r.targetZoneId === null ? 'home' : 'out';
+}
+
+/** Settles a resident who has reached the end of a walk, and writes it into the history. */
+function arrive(r: Resident, dest: ZoneDef, state: SimState, log: (kind: JournalEntry['kind'], ids: string[], text: string, zoneId?: string) => void): void {
+  const at = dest.label || 'an empty lot';
+  if (dest.id === r.homeZoneId) {
+    const bed = isSleeping(r, state.tick) || r.needs.energy < 22;
+    r.activity = bed ? `Sleeping at ${at}` : `Resting at ${at}`;
+    log('activity', [r.id], bed ? `${r.name} went to bed at ${at}.` : `${r.name} came home to ${at}.`, dest.id);
+  } else if (dest.id === r.workZoneId) {
+    r.activity = `Working (${r.role}) at ${at}`;
+    log('activity', [r.id], `${r.name} is at work as the ${r.role} at ${at}.`, dest.id);
+  } else {
+    r.activity = `Visiting ${at}`;
+    if (!(dest.t === 'com' && r.needs.hunger < 65)) log('activity', [r.id], `${r.name} is visiting ${at}.`, dest.id);
+  }
+  if (dest.t === 'com' && r.needs.hunger < 65) {
+    r.needs.hunger = clamp(r.needs.hunger + 35, 0, 100);
+    r.coins = Math.max(0, r.coins - 4);
+    r.bubble = { text: `Grabbing a bite at ${at}!`, untilTick: state.tick + 3 };
+    log('activity', [r.id], `${r.name} had a bite to eat at ${at} for 4 coins.`, dest.id);
+  } else if (dest.t === 'grn') {
+    r.needs.fun = clamp(r.needs.fun + 22, 0, 100);
+  }
+}
+
+/** Deterministic routine brain tick: 1 tick = 1 game minute. Nothing outside the simulation can steer it. */
 export function stepSimulation(state: SimState, plan: TownPlan, grid: TownGrid): JournalEntry[] {
   state.tick += 1;
   const { hour } = formatTime(state.tick);
@@ -114,74 +171,57 @@ export function stepSimulation(state: SimState, plan: TownPlan, grid: TownGrid):
   const grnZones = plan.zones.filter(z => z.t === 'grn');
   const addedJournal: JournalEntry[] = [];
 
-  const log = (kind: JournalEntry['kind'], who: string, text: string) => {
-    const entry: JournalEntry = { tick: state.tick, kind, who, text };
+  const log = (kind: JournalEntry['kind'], ids: string[], text: string, zoneId?: string) => {
+    const entry: JournalEntry = { tick: state.tick, kind, ids, text, ...(zoneId ? { zoneId } : {}) };
     state.journal.push(entry);
     addedJournal.push(entry);
-    if (state.journal.length > 120) state.journal.shift();
+    if (state.journal.length > JOURNAL_CAP) state.journal.shift();
   };
+  if (minOfDay === 330) log('event', [], `Morning breaks over ${plan.shortName}.`);
+  if (minOfDay === 1080) log('event', [], `The streetlights are on in ${plan.shortName}.`);
 
   for (let i = 0; i < state.residents.length; i++) {
     const r = state.residents[i];
     if (r.bubble && r.bubble.untilTick <= state.tick) r.bubble = null;
+    if (r.talk && r.talk.untilTick <= state.tick) r.talk = null;
+    r.trail = [];
 
     // 1. Needs drift per game minute
-    const sleeping = minOfDay >= r.bedMin || minOfDay < r.wakeMin;
+    const sleeping = isSleeping(r, state.tick);
     r.needs.hunger = clamp(r.needs.hunger - (sleeping ? 0.08 : 0.22), 0, 100);
-    r.needs.energy = clamp(r.needs.energy + (sleeping ? 0.55 : -0.15), 0, 100);
+    r.needs.energy = clamp(r.needs.energy + (sleeping || r.activity.startsWith('Sleeping') ? 0.55 : -0.07), 0, 100); // lasts a waking day
     r.needs.social = clamp(r.needs.social - 0.12, 0, 100);
     r.needs.fun = clamp(r.needs.fun - 0.1, 0, 100);
 
-    // 2. React to a pending owner whisper
-    if (r.pendingWhisper) {
-      const msg = r.pendingWhisper;
-      r.pendingWhisper = null;
-      const matchedZone = plan.zones.find(z => msg.toLowerCase().includes(z.label.toLowerCase().split(' ')[0]));
-      if (matchedZone) {
-        r.targetZoneId = matchedZone.id;
-        const [gx, gy] = grid.zoneWalkableSpot(matchedZone, state.tick + i);
-        r.path = grid.findPath(r.x, r.y, gx, gy);
-        r.activity = `Heading to ${matchedZone.label}`;
-        r.bubble = { text: `Good idea — heading to ${matchedZone.label}!`, untilTick: state.tick + 4 };
-      } else {
-        r.bubble = { text: `Hmm, "${msg.slice(0, 32)}"... I'll keep that in mind.`, untilTick: state.tick + 4 };
-      }
-      log('whisper', r.name, `${r.name} considered your whisper: "${msg}"`);
-    }
-
-    // 3. Move along current path (up to 4 tiles per game minute -> crisp commute across 240x168)
+    // 2. Move along current path (up to 4 tiles per game minute -> crisp commute across 240x168)
     if (r.path.length > 0) {
       const steps = Math.min(4, r.path.length);
       for (let s = 0; s < steps; s++) {
         const next = r.path.shift()!;
         r.x = next[0];
         r.y = next[1];
+        r.trail.push([r.x, r.y]);
       }
       if (r.path.length === 0 && r.targetZoneId) {
         const dest = zoneById.get(r.targetZoneId);
-        if (dest) {
-          r.activity = dest.id === r.workZoneId
-            ? `Working (${r.role}) at ${dest.label}`
-            : dest.id === r.homeZoneId
-            ? `Resting at ${dest.label}`
-            : `Visiting ${dest.label}`;
-          if (dest.t === 'com' && r.needs.hunger < 65) {
-            r.needs.hunger = clamp(r.needs.hunger + 35, 0, 100);
-            r.coins = Math.max(0, r.coins - 4);
-            r.bubble = { text: `Grabbing a bite at ${dest.label}!`, untilTick: state.tick + 3 };
-          } else if (dest.t === 'grn') {
-            r.needs.fun = clamp(r.needs.fun + 22, 0, 100);
-          }
-        }
+        if (dest) arrive(r, dest, state, log);
       }
       continue;
     }
 
-    // 4. Routine schedule / utility AI picks next destination when idle
+    // 3. Routine schedule / utility AI picks next destination when idle
     let desiredZone: ZoneDef | undefined;
     if (sleeping || r.needs.energy < 22) {
       desiredZone = zoneById.get(r.homeZoneId);
-      r.activity = desiredZone ? `Sleeping at ${desiredZone.label}` : 'Sleeping';
+      if (r.targetZoneId === r.homeZoneId && !r.activity.startsWith('Sleeping')) {
+        r.activity = `Sleeping at ${desiredZone?.label || 'home'}`;
+        log('activity', [r.id], `${r.name} went to bed.`, r.homeZoneId);
+      }
+    } else if (r.activity.startsWith('Sleeping') && r.needs.energy < 60) {
+      desiredZone = undefined; // dozed off early: sleep on until rested
+    } else if (r.activity.startsWith('Sleeping')) {
+      r.activity = `Resting at ${zoneById.get(r.homeZoneId)?.label || 'home'}`;
+      log('activity', [r.id], `${r.name} woke up.`, r.homeZoneId);
     } else if (r.needs.hunger < 32 && comZones.length) {
       desiredZone = comZones[(state.tick + i) % comZones.length];
     } else if (hour >= r.workFrom && hour < r.workTo) {
@@ -190,7 +230,8 @@ export function stepSimulation(state: SimState, plan: TownPlan, grid: TownGrid):
     } else if (r.needs.fun < 55 && grnZones.length) {
       desiredZone = grnZones[(i + Math.floor(state.tick / 30)) % grnZones.length];
     } else if (state.tick % 20 === i % 20 && plan.zones.length) {
-      desiredZone = plan.zones[(state.tick + i * 7) % plan.zones.length];
+      const z = plan.zones[(state.tick + i * 7) % plan.zones.length];
+      if (z.t !== 'emp' && z.id !== r.workZoneId) desiredZone = z; // nothing to see on an empty lot, and the shift is over
     }
 
     if (desiredZone && desiredZone.id !== r.targetZoneId) {
@@ -198,11 +239,12 @@ export function stepSimulation(state: SimState, plan: TownPlan, grid: TownGrid):
       const path = grid.findPath(r.x, r.y, gx, gy);
       r.targetZoneId = desiredZone.id;
       r.path = path;
-      r.activity = `Walking to ${desiredZone.label}`;
+      r.activity = `Walking to ${desiredZone.label || 'an empty lot'}`;
+      if (!path.length) arrive(r, desiredZone, state, log); // already standing there
     }
   }
 
-  // 5. Per-resident senses & gossip exchange (no global knowledge)
+  // 4. Per-resident senses & gossip exchange (no global knowledge)
   for (let i = 0; i < state.residents.length; i++) {
     const a = state.residents[i];
     for (let j = i + 1; j < state.residents.length; j++) {
@@ -211,6 +253,7 @@ export function stepSimulation(state: SimState, plan: TownPlan, grid: TownGrid):
       const clarity = grid.hearClarity(a.x, a.y, b.x, b.y, a.hear);
       if (clarity < 1) continue;
       if ((state.tick + i + j) % 7 !== 0) continue;
+      if (a.activity.startsWith('Sleeping') || b.activity.startsWith('Sleeping')) continue;
 
       a.needs.social = clamp(a.needs.social + 8, 0, 100);
       b.needs.social = clamp(b.needs.social + 8, 0, 100);
@@ -228,28 +271,49 @@ export function stepSimulation(state: SimState, plan: TownPlan, grid: TownGrid):
         });
         a.bubble = { text: shareable.text.slice(0, 56), untilTick: state.tick + 3 };
         b.bubble = { text: clarity === 2 ? 'Oh really? Good to know!' : 'Hm? Hard to hear over the street…', untilTick: state.tick + 3 };
-        log('gossip', `${a.name} & ${b.name}`, `${a.name} told ${b.name}: "${heardText}"`);
-      }
-    }
-  }
-
-  // 6. Gentle wish progress
-  for (const w of state.wishes) {
-    if (w.status === 'new') {
-      w.status = 'accepted';
-      w.note = 'Keeping this in mind during daily walks.';
-      log('wish', w.residentId, `Accepted wish: "${w.text}"`);
-    } else if (w.status === 'accepted') {
-      w.progress = clamp(w.progress + 0.04, 0, 1);
-      if (w.progress >= 1) {
-        w.status = 'done';
-        w.note = 'Completed!';
-        log('wish', w.residentId, `Finished wish: "${w.text}"`);
+        a.talk = { withId: b.id, untilTick: state.tick + 3 };
+        b.talk = { withId: a.id, untilTick: state.tick + 3 };
+        state.chats[`${a.id}|${b.id}`] = state.tick;
+        log('gossip', [a.id, b.id], `${a.name} told ${b.name}: "${heardText}"`);
+      } else if (state.tick - (state.chats[`${a.id}|${b.id}`] ?? -999) >= 90) {
+        a.talk = { withId: b.id, untilTick: state.tick + 3 };
+        b.talk = { withId: a.id, untilTick: state.tick + 3 };
+        state.chats[`${a.id}|${b.id}`] = state.tick;
+        log('chat', [a.id, b.id], `${a.name} and ${b.name} stopped for a chat.`);
       }
     }
   }
 
   return addedJournal;
+}
+
+export function viewResidents(state: SimState): ResidentView[] {
+  return state.residents.map(r => {
+    const st = residentState(r, state.tick);
+    const other = st === 'talk' ? state.residents.find(o => o.id === r.talk!.withId) : null;
+    const heard = r.facts.filter(f => f.depth > 0);
+    return {
+      id: r.id,
+      name: r.name,
+      species: r.species,
+      role: r.role,
+      color: r.color,
+      x: r.x,
+      y: r.y,
+      trail: r.trail,
+      state: st,
+      activity: other ? `Talking with ${other.name}` : r.activity,
+      homeZoneId: r.homeZoneId,
+      workZoneId: r.workZoneId,
+      workFrom: r.workFrom,
+      workTo: r.workTo,
+      coins: r.coins,
+      needs: r.needs,
+      bubble: r.bubble,
+      facts: r.facts.length,
+      heard: heard.length ? heard[heard.length - 1].text : null,
+    };
+  });
 }
 
 export function buildSnapshot(state: SimState, plan: TownPlan): TownSnapshot {
@@ -260,25 +324,8 @@ export function buildSnapshot(state: SimState, plan: TownPlan): TownSnapshot {
     tick: state.tick,
     day,
     timeStr,
-    cols: plan.cols,
-    rows: plan.rows,
-    zones: plan.zones,
-    residents: state.residents.map(r => ({
-      id: r.id,
-      name: r.name,
-      species: r.species,
-      role: r.role,
-      color: r.color,
-      x: r.x,
-      y: r.y,
-      activity: r.activity,
-      aiOnline: r.aiOnline,
-      coins: r.coins,
-      needs: r.needs,
-      bubble: r.bubble,
-      factCount: r.facts.length,
-    })),
-    wishes: state.wishes,
-    journal: state.journal.slice(-25),
+    realMsPerGameMinute: REAL_MS_PER_GAME_MINUTE,
+    residents: viewResidents(state),
+    journal: state.journal,
   };
 }

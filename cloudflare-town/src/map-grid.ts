@@ -213,7 +213,7 @@ export class TownGrid {
    * 1) Fast A* on the 80x56 lot grid (4,480 nodes) -> coarse waypoints in <0.5 ms.
    * 2) Local tile interpolation / short A* between coarse lots so DO CPU stays tiny.
    */
-  findPath(sx: number, sy: number, gx: number, gy: number, maxSteps = 220): Array<[number, number]> {
+  findPath(sx: number, sy: number, gx: number, gy: number, maxSteps = 900): Array<[number, number]> {
     if (!this.isWalkable(gx, gy)) {
       const fallback = this.nearestWalkable(gx, gy);
       if (!fallback) return [];
@@ -252,7 +252,9 @@ export class TownGrid {
         cy = p[1];
       }
     }
-    return out;
+    if (cx === gx && cy === gy) return out;
+    // The coarse route led into a dead end (an inlet, a river without a bridge): search the whole map instead
+    return this.tileAStar(sx, sy, gx, gy, this.cols * this.rows).slice(0, maxSteps);
   }
 
   /** Walkable tile closest to the middle of a lot. */
@@ -385,13 +387,31 @@ export class TownGrid {
     const gMap = new Map<number, number>([[start, 0]]);
     const came = new Map<number, number>();
     const closed = new Set<number>();
-    const open: Array<[number, number]> = [[0, start]];
+    const open: Array<[number, number]> = [[0, start]]; // binary min-heap of [f, tile]
+    const push = (e: [number, number]) => {
+      let i = open.push(e) - 1;
+      for (let p = (i - 1) >> 1; i > 0 && open[p][0] > open[i][0]; i = p, p = (i - 1) >> 1) [open[p], open[i]] = [open[i], open[p]];
+    };
+    const pop = (): number => {
+      const top = open[0][1], end = open.pop()!;
+      if (open.length) {
+        open[0] = end;
+        for (let i = 0; ;) {
+          const l = i * 2 + 1, r = l + 1;
+          let m = i;
+          if (l < open.length && open[l][0] < open[m][0]) m = l;
+          if (r < open.length && open[r][0] < open[m][0]) m = r;
+          if (m === i) break;
+          [open[i], open[m]] = [open[m], open[i]];
+          i = m;
+        }
+      }
+      return top;
+    };
     const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     let visited = 0;
     while (open.length && visited++ < budget) {
-      let bestIdx = 0;
-      for (let i = 1; i < open.length; i++) if (open[i][0] < open[bestIdx][0]) bestIdx = i;
-      const [, cur] = open.splice(bestIdx, 1)[0];
+      const cur = pop();
       if (closed.has(cur)) continue;
       closed.add(cur);
       if (cur === goal) {
@@ -415,7 +435,7 @@ export class TownGrid {
         if (ng < (gMap.get(ni) ?? 1e9)) {
           gMap.set(ni, ng);
           came.set(ni, cur);
-          open.push([ng + (Math.abs(gx - nx) + Math.abs(gy - ny)) * 10, ni]);
+          push([ng + (Math.abs(gx - nx) + Math.abs(gy - ny)) * 10, ni]);
         }
       }
     }

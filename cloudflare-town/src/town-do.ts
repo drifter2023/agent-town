@@ -1,82 +1,87 @@
-import type { Env, TickDiff, TownPlan, Wish } from './types.ts';
+import type { Env, JournalEntry, TickDiff, TownPlan } from './types.ts';
 import { DEFAULT_PLAN } from './default-plan.ts';
 import { TownGrid } from './map-grid.ts';
-import { buildSnapshot, createInitialState, formatTime, stepSimulation, type SimState } from './sim.ts';
-import { encryptApiKey } from './llm.ts';
+import { REAL_MS_PER_GAME_MINUTE, buildSnapshot, createInitialState, formatTime, reviveState, stepSimulation, viewResidents, type SimState } from './sim.ts';
 
-function json(data: unknown, status = 200): Response {
+const IDLE_ALARM_MS = 60_000; // nobody is watching: work through the same minutes in batches, at the same wall-clock pace
+const MAX_GAP_TICKS = 600; // a town that could not run for longer than this (an outage) goes on from where it was instead of racing ahead
+const SAVE_EVERY_TICKS = 10; // the simulation is deterministic, so the few minutes since the last save are simply lived again
+const MAX_TRAIL = 60;
+
+function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
   });
 }
 
+/** Tells one map from another, also when both use the same slug and zone ids. */
+export function planId(plan: TownPlan): string {
+  const text = JSON.stringify([plan.slug, plan.zones.map(z => [z.id, z.x, z.y, z.w, z.h]), plan.gridRle, plan.solidRle ?? null]);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16) + '-' + text.length.toString(36);
+}
+
 /**
- * 1 Durable Object per Town (SQLite-backed):
- * - Holds the decoded 240x168 TownGrid (~240 KB) + live resident simulation in RAM.
- * - Persists state in Durable Object SQLite (`ctx.storage.sql`) across hibernation/evictions.
- * - Ticks once per game minute (default 12.5s) via DO Alarms — zero idle CPU cost between ticks.
- * - Pushes compact TickDiff JSON frames over Hibernatable WebSockets.
+ * 1 Durable Object per Town (SQLite-backed). The town lives by itself; everybody else can only watch:
+ * - Every route is a GET, and a WebSocket message can ask for nothing but a pong.
+ * - Time is tied to the wall clock by an anchor (real ms -> tick). 1 game minute = 1 real second, whatever the alarms do.
+ * - With viewers connected, an alarm fires on every second and pushes a TickDiff over Hibernatable WebSockets.
  */
 export class TownDurableObject {
   private readonly ctx: DurableObjectState;
-  private readonly env: Env;
   private plan: TownPlan | null = null;
   private grid: TownGrid | null = null;
   private sim: SimState | null = null;
-  private ready = false;
+  private anchor = { ms: 0, tick: 0 };
+  private savedTick = 0;
+  private mapId = '';
 
-  constructor(ctx: DurableObjectState, env: Env) {
+  constructor(ctx: DurableObjectState, _env: Env) {
     this.ctx = ctx;
-    this.env = env;
   }
 
   private ensureReady(): void {
-    if (this.ready && this.plan && this.grid && this.sim) return;
-
-    // Initialize DO SQLite schema (idempotent)
+    if (this.sim) return;
     this.ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS town_kv (
         k TEXT PRIMARY KEY,
         v TEXT NOT NULL
       );
     `);
-
-    const getKv = (key: string): string | null => {
+    const getKv = <T>(key: string): T | null => {
       const rows = [...this.ctx.storage.sql.exec('SELECT v FROM town_kv WHERE k = ?', key)];
-      return rows.length ? String(rows[0].v) : null;
+      return rows.length ? (JSON.parse(String(rows[0].v)) as T) : null;
     };
 
-    const savedPlan = getKv('plan');
-    this.plan = savedPlan ? (JSON.parse(savedPlan) as TownPlan) : DEFAULT_PLAN;
+    // Earlier versions stored a copy of the plan. Only a town with a map of its own still needs it.
+    const savedPlan = getKv<TownPlan>('plan');
+    this.plan = savedPlan && savedPlan.slug !== DEFAULT_PLAN.slug ? savedPlan : DEFAULT_PLAN;
     this.grid = new TownGrid(this.plan);
-
-    const savedSim = getKv('sim');
-    this.sim = savedSim ? (JSON.parse(savedSim) as SimState) : createInitialState(this.plan, this.grid);
-
-    if (!savedPlan) this.putKv('plan', JSON.stringify(this.plan));
-    if (!savedSim) this.putKv('sim', JSON.stringify(this.sim));
-    this.ready = true;
+    // A town saved on another map cannot go on here: its residents would stand in walls and the lake. It starts again at day 1.
+    this.mapId = planId(this.plan);
+    const savedOn = getKv<string>('map') ?? (savedPlan ? planId(savedPlan) : this.mapId);
+    const saved = savedOn === this.mapId ? reviveState(getKv('sim'), this.plan) : null;
+    const sim = saved ?? createInitialState(this.plan, this.grid);
+    this.anchor = (saved && getKv<{ ms: number; tick: number }>('anchor')) || { ms: Date.now(), tick: sim.tick };
+    this.sim = sim;
+    this.save();
   }
 
-  private putKv(key: string, val: string): void {
+  private putKv(key: string, val: unknown): void {
     this.ctx.storage.sql.exec(
       'INSERT INTO town_kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v',
       key,
-      val
+      JSON.stringify(val)
     );
   }
 
-  private tickMs(): number {
-    const n = Number(this.env.TICK_MS || 12500);
-    return Number.isFinite(n) && n >= 250 ? n : 12500;
-  }
-
-  private async ensureAlarm(): Promise<void> {
-    const existing = await this.ctx.storage.getAlarm();
-    if (existing == null || existing < Date.now() - 5000) {
-      await this.ctx.storage.setAlarm(Date.now() + this.tickMs());
-    }
+  private save(): void {
+    this.putKv('sim', this.sim);
+    this.putKv('anchor', this.anchor);
+    this.putKv('map', this.mapId);
+    this.savedTick = this.sim!.tick;
   }
 
   private broadcast(payload: unknown): void {
@@ -90,48 +95,56 @@ export class TownDurableObject {
     }
   }
 
-  private advanceTicks(count: number): TickDiff {
+  /** Lives through exactly the minutes the wall clock says are due: none if called early, several after a late alarm. */
+  private syncClock(): void {
     this.ensureReady();
-    const n = Math.max(1, Math.min(240, Math.floor(count)));
-    const allNew = [];
-    for (let i = 0; i < n; i++) {
-      const added = stepSimulation(this.sim!, this.plan!, this.grid!);
-      for (const e of added) allNew.push(e);
+    const sim = this.sim!;
+    const due = this.anchor.tick + Math.floor((Date.now() - this.anchor.ms) / REAL_MS_PER_GAME_MINUTE) - sim.tick;
+    if (due > MAX_GAP_TICKS || due < -MAX_GAP_TICKS) {
+      this.anchor = { ms: Date.now(), tick: sim.tick };
+      this.save();
+      return;
     }
-    this.putKv('sim', JSON.stringify(this.sim));
-    const snap = buildSnapshot(this.sim!, this.plan!);
-    const { day, timeStr } = formatTime(this.sim!.tick);
+    if (due <= 0) return;
+
+    const newJournal: JournalEntry[] = [];
+    const trails = new Map<string, Array<[number, number]>>(sim.residents.map(r => [r.id, []]));
+    for (let i = 0; i < due; i++) {
+      newJournal.push(...stepSimulation(sim, this.plan!, this.grid!));
+      for (const r of sim.residents) trails.get(r.id)!.push(...r.trail);
+    }
+    if (sim.tick - this.savedTick >= SAVE_EVERY_TICKS) this.save();
+    const { day, timeStr } = formatTime(sim.tick);
     const diff: TickDiff = {
       type: 'diff',
-      tick: this.sim!.tick,
+      tick: sim.tick,
       day,
       timeStr,
-      residents: snap.residents,
-      newJournal: allNew.slice(-15),
+      residents: viewResidents(sim).map(r => ({ ...r, trail: trails.get(r.id)!.slice(-MAX_TRAIL) })),
+      newJournal,
     };
     this.broadcast(diff);
-    return diff;
   }
 
-  /** Called automatically by Cloudflare Workers runtime every TICK_MS (12.5s = 1 game min). */
+  /** The next alarm falls on the next full second of the anchor while somebody watches, so lateness never adds up. */
+  private async schedule(): Promise<void> {
+    const now = Date.now();
+    const toNext = REAL_MS_PER_GAME_MINUTE - ((((now - this.anchor.ms) % REAL_MS_PER_GAME_MINUTE) + REAL_MS_PER_GAME_MINUTE) % REAL_MS_PER_GAME_MINUTE);
+    const at = now + (this.ctx.getWebSockets().length ? toNext : IDLE_ALARM_MS);
+    const existing = await this.ctx.storage.getAlarm();
+    if (existing == null || existing > at || existing < now - 5000) await this.ctx.storage.setAlarm(at);
+  }
+
   async alarm(): Promise<void> {
-    this.advanceTicks(1);
-    await this.ctx.storage.setAlarm(Date.now() + this.tickMs());
+    this.syncClock();
+    await this.schedule();
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    // Viewers have nothing to say to the town. A ping is answered so that a page can tell whether it is still connected.
+    if (message !== '{"type":"ping"}') return;
     this.ensureReady();
-    if (typeof message !== 'string') return;
-    try {
-      const data = JSON.parse(message);
-      if (data.type === 'ping') {
-        ws.send(JSON.stringify({ type: 'pong', tick: this.sim!.tick }));
-      } else if (data.type === 'tick') {
-        this.advanceTicks(Number(data.steps) || 1);
-      }
-    } catch {
-      ws.send(JSON.stringify({ type: 'error', message: 'Invalid JSON frame' }));
-    }
+    ws.send(JSON.stringify({ type: 'pong', tick: this.sim!.tick }));
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
@@ -139,8 +152,10 @@ export class TownDurableObject {
   }
 
   async fetch(request: Request): Promise<Response> {
-    this.ensureReady();
-    await this.ensureAlarm();
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return json({ error: 'This town can only be watched. Use GET.' }, 405, { allow: 'GET, HEAD' });
+    }
+    this.syncClock();
 
     const url = new URL(request.url);
     const path = url.pathname.replace(/^\/api\/town\/[^/]+/, '') || '/';
@@ -151,98 +166,19 @@ export class TownDurableObject {
       const [client, server] = Object.values(pair);
       this.ctx.acceptWebSocket(server);
       server.send(JSON.stringify({ type: 'snapshot', snapshot: buildSnapshot(this.sim!, this.plan!) }));
+      await this.schedule();
       return new Response(null, { status: 101, webSocket: client });
     }
+    await this.schedule();
 
-    if (request.method === 'GET' && (path === '/state' || path === '/')) {
+    if (path === '/state' || path === '/') {
       return json({
         snapshot: buildSnapshot(this.sim!, this.plan!),
         gridBytes: this.grid!.memoryBytes(),
         connectedClients: this.ctx.getWebSockets().length,
       });
     }
-
-    if (request.method === 'GET' && path === '/plan') {
-      return json(this.plan);
-    }
-
-    if (request.method === 'POST' && path === '/tick') {
-      const body = (await request.json().catch(() => ({}))) as { steps?: number };
-      const diff = this.advanceTicks(body.steps ?? 1);
-      return json(diff);
-    }
-
-    if (request.method === 'POST' && path === '/wish') {
-      const body = (await request.json().catch(() => ({}))) as { residentId?: string; text?: string };
-      const text = String(body.text || '').trim().slice(0, 120);
-      if (!text) return json({ error: 'Wish text required' }, 400);
-      const residentId = body.residentId || this.sim!.residents[0]?.id || 'mei';
-      const active = this.sim!.wishes.filter(w => w.status === 'new' || w.status === 'accepted');
-      if (active.length >= 3) return json({ error: 'Maximum 3 active wishes' }, 400);
-      const wish: Wish = {
-        id: `w-${this.sim!.tick}-${Math.random().toString(36).slice(2, 6)}`,
-        residentId,
-        text,
-        status: 'new',
-        progress: 0,
-        createdTick: this.sim!.tick,
-      };
-      this.sim!.wishes.push(wish);
-      this.putKv('sim', JSON.stringify(this.sim));
-      this.broadcast({ type: 'wishes', wishes: this.sim!.wishes });
-      return json({ ok: true, wish });
-    }
-
-    if (request.method === 'POST' && path === '/whisper') {
-      const body = (await request.json().catch(() => ({}))) as { residentId?: string; text?: string };
-      const text = String(body.text || '').trim().slice(0, 160);
-      if (!text) return json({ error: 'Whisper text required' }, 400);
-      const r = this.sim!.residents.find(x => x.id === (body.residentId || 'mei'));
-      if (!r) return json({ error: 'Resident not found' }, 404);
-      r.pendingWhisper = text;
-      const diff = this.advanceTicks(1);
-      return json({ ok: true, diff });
-    }
-
-    if (request.method === 'POST' && path === '/talk') {
-      const body = (await request.json().catch(() => ({}))) as { residentId?: string; text?: string };
-      const text = String(body.text || '').trim().slice(0, 160);
-      if (!text) return json({ error: 'Message text required' }, 400);
-      const r = this.sim!.residents.find(x => x.id === (body.residentId || 'mei'));
-      if (!r) return json({ error: 'Resident not found' }, 404);
-      const reply = `${r.name}: "${text.includes('?') ? "Good question — things have been lively around " + this.plan!.shortName + "!" : "Nice to see you! I'm currently " + r.activity.toLowerCase() + "."}"`;
-      r.bubble = { text: reply.slice(0, 72), untilTick: this.sim!.tick + 4 };
-      this.sim!.journal.push({ tick: this.sim!.tick, kind: 'talk', who: r.name, text: reply });
-      this.putKv('sim', JSON.stringify(this.sim));
-      this.broadcast({ type: 'talk', residentId: r.id, reply });
-      return json({ ok: true, reply });
-    }
-
-    if (request.method === 'POST' && path === '/key') {
-      const body = (await request.json().catch(() => ({}))) as { apiKey?: string };
-      const apiKey = String(body.apiKey || '').trim();
-      if (!apiKey) return json({ error: 'apiKey required' }, 400);
-      const secret = this.env.KEY_ENCRYPTION_SECRET || 'dev-local-only-secret-change-in-prod';
-      const encrypted = await encryptApiKey(apiKey, secret);
-      this.putKv('byo_key_enc', encrypted);
-      return json({ ok: true, stored: 'encrypted-aes-gcm' });
-    }
-
-    if (request.method === 'POST' && path === '/plan') {
-      const nextPlan = (await request.json().catch(() => null)) as TownPlan | null;
-      if (!nextPlan || !Array.isArray(nextPlan.gridRle) || !Array.isArray(nextPlan.zones)) {
-        return json({ error: 'Invalid TownPlan JSON' }, 400);
-      }
-      this.plan = nextPlan;
-      this.grid = new TownGrid(nextPlan);
-      this.sim = createInitialState(nextPlan, this.grid);
-      this.putKv('plan', JSON.stringify(this.plan));
-      this.putKv('sim', JSON.stringify(this.sim));
-      const snapshot = buildSnapshot(this.sim, this.plan);
-      this.broadcast({ type: 'snapshot', snapshot });
-      return json({ ok: true, slug: nextPlan.slug, zones: nextPlan.zones.length, gridBytes: this.grid.memoryBytes() });
-    }
-
+    if (path === '/plan') return json(this.plan);
     return json({ error: 'Not found', path }, 404);
   }
 }

@@ -8,8 +8,7 @@
     "binding": "ASSETS"
   },
   "vars": {
-    "DEFAULT_TOWN": "kamakura",
-    "TICK_MS": "12500"
+    "DEFAULT_TOWN": "kamakura"
   },
   "durable_objects": {
     "bindings": [

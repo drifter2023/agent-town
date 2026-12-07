@@ -1,0 +1,31 @@
+// Observer interface strings, English and Simplified Chinese. Keys start with "ob." so an app can merge them into its own table.
+const OBSERVER_STR = {
+  en: {
+    'ob.live': 'Live', 'ob.offline': 'Reconnecting', 'ob.rate': '1 town minute = 1 real second', 'ob.rateTitle': 'The town keeps its own time. It cannot be paused, sped up or skipped.',
+    'ob.mapAria': 'Live town map. Drag to pan, scroll to zoom, arrow keys move the view. Point at a building or an object to see what it is and what is going on there.',
+    'ob.dayAria': 'Time of day', 'ob.miniAria': 'Town minimap. Click or drag to move the view.',
+    'ob.residents': 'Residents', 'ob.pick': 'Choose someone to follow', 'ob.free': 'Free camera', 'ob.freeOn': 'You are looking around freely',
+    'ob.followRow': 'Follow {name}', 'ob.unfollowRow': 'Stop following {name}', 'ob.following': 'Following {name}', 'ob.stop': 'Stop following', 'ob.again': 'Follow again',
+    'ob.history': 'History', 'ob.town': 'Town history', 'ob.bookTabs': 'Whose history to read', 'ob.now': 'Right now', 'ob.mind': 'Thinking', 'ob.before': 'Earlier', 'ob.where': 'Where', 'ob.mood': 'Mood', 'ob.purse': 'Coins', 'ob.friends': 'Friends', 'ob.noFriends': 'None yet', 'ob.brain': 'Brain',
+    'ob.f.aria': 'Show only', 'ob.f.all': 'All', 'ob.f.day': 'Daily life', 'ob.f.talk': 'Conversations', 'ob.f.news': 'News',
+    'ob.today': 'Today, day {n}', 'ob.day': 'Day {n}', 'ob.diary': 'Diary', 'ob.more': 'Show earlier entries', 'ob.none': 'Nothing here yet. The town is just getting started.',
+    'ob.tally': '{work} working, {out} out and about, {home} at home',
+    'ob.st.asleep': 'Asleep', 'ob.st.home': 'At home', 'ob.st.work': 'Working', 'ob.st.walk': 'Walking', 'ob.st.talk': 'Talking', 'ob.st.out': 'Out',
+    'ob.view': 'View', 'ob.zoomIn': 'Zoom in', 'ob.zoomOut': 'Zoom out', 'ob.fit': 'Whole town', 'ob.labels': 'Labels', 'ob.pixel': '8-bit', 'ob.look': 'Look', 'ob.lang': 'Language',
+    'ob.hide': 'Hide panels', 'ob.show': 'Show panels', 'ob.hideTitle': 'Hide or show the panels (H)',
+  },
+  zh: {
+    'ob.live': '实时', 'ob.offline': '重新连接中', 'ob.rate': '小镇1分钟 = 现实1秒', 'ob.rateTitle': '小镇有自己的时间，不能暂停、加速或跳过。',
+    'ob.mapAria': '小镇实时地图。拖动平移，滚轮缩放，方向键移动视角。把鼠标移到建筑或物品上，就能看到它是什么、现在发生着什么。',
+    'ob.dayAria': '一天中的时刻', 'ob.miniAria': '小镇缩略图。点击或拖动可移动视角。',
+    'ob.residents': '居民', 'ob.pick': '选一位居民来跟随', 'ob.free': '自由视角', 'ob.freeOn': '正在自由观看',
+    'ob.followRow': '跟随{name}', 'ob.unfollowRow': '停止跟随{name}', 'ob.following': '正在跟随{name}', 'ob.stop': '停止跟随', 'ob.again': '重新跟随',
+    'ob.history': '往事', 'ob.town': '小镇往事', 'ob.bookTabs': '查看谁的往事', 'ob.now': '此刻', 'ob.mind': '心里想着', 'ob.before': '之前', 'ob.where': '地点', 'ob.mood': '心情', 'ob.purse': '金币', 'ob.friends': '朋友', 'ob.noFriends': '还没有', 'ob.brain': '大脑',
+    'ob.f.aria': '只显示', 'ob.f.all': '全部', 'ob.f.day': '日常', 'ob.f.talk': '交谈', 'ob.f.news': '新鲜事',
+    'ob.today': '今天，第{n}天', 'ob.day': '第{n}天', 'ob.diary': '日记', 'ob.more': '显示更早的记录', 'ob.none': '还没有记录，小镇才刚刚开始。',
+    'ob.tally': '{work}人在工作，{out}人在外面，{home}人在家',
+    'ob.st.asleep': '睡觉', 'ob.st.home': '在家', 'ob.st.work': '工作', 'ob.st.walk': '走路', 'ob.st.talk': '聊天', 'ob.st.out': '外出',
+    'ob.view': '视角', 'ob.zoomIn': '放大', 'ob.zoomOut': '缩小', 'ob.fit': '全镇', 'ob.labels': '地名', 'ob.pixel': '像素风', 'ob.look': '外观', 'ob.lang': '语言',
+    'ob.hide': '隐藏面板', 'ob.show': '显示面板', 'ob.hideTitle': '隐藏或显示面板（H）',
+  },
+};

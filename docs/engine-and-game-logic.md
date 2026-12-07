@@ -4,6 +4,8 @@ Nov 11, 2026
 
 A proposal for review, version 0.1. Anything marked **DEFAULT** is a choice made for a question you have not answered yet; section 18 lists them all.
 
+> **Update, December 2026: the current edition is observer only.** Viewers watch the town and read its past; the owner layer (wishes, sliders, whispers, talking, recap) and every time control are gone, and the pace is fixed at 1 game minute = 1 real second (1 game day = 24 real minutes) instead of 12.5 seconds. The parts of this document about players, owners and pace describe the earlier playable design; the simulation itself (senses, memory, routine and LLM brains, gossip) still works as described.
+
 **Summary.** Agent Town is a shared town that runs on a server all day. Every resident, human or animal, is an agent with its own senses, memory and will. Each player owns one resident and can only guide it with goals, sliders and private whispers; the resident may refuse. Players can also talk with other residents, who answer in their own voice. The whole game runs in English or Chinese, switched with one tap. Every game minute each resident senses the world from where it stands, notices what matters to it, decides, acts and remembers. Two brains make the decision: a routine brain (a state machine, always on, free) and an LLM brain (the owner's own key, called only at important moments). The LLM can only pick one action from a fixed menu, and the server checks it. Residents with a live LLM show in color; the others show in black and white. Nobody has shared knowledge: news travels only by seeing, hearing or being told.
 
 Two example residents: **Mei**, a human baker (warm, thrifty, a little shy), and **Biscuit**, a shiba dog and mail carrier (cheerful, nosy).
