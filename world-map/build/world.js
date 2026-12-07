@@ -436,8 +436,8 @@ if (ZK) (() => {
 })();
 
 // ---------- residents (static) ----------
-const FOLK = PRESETS.concat(CRITTERS).map(p => Object.assign({}, p, { online: true }));
-(() => { const spots = []; for (let ty = 0; ty < ROWS; ty++) for (let tx = 0; tx < COLS; tx++) { const i = I(tx, ty), k = G[i]; if (OCC[i]) continue; const z = ZN[i] >= 0 ? zones[ZN[i]] : null;
+const FOLK = (typeof PRESETS !== 'undefined' ? PRESETS : []).concat(typeof CRITTERS !== 'undefined' ? CRITTERS : []).map(p => Object.assign({}, p, { online: true }));
+if (FOLK.length && (typeof __WORLD_NO_STATIC_RESIDENTS__ === 'undefined' || !__WORLD_NO_STATIC_RESIDENTS__)) (() => { const spots = []; for (let ty = 0; ty < ROWS; ty++) for (let tx = 0; tx < COLS; tx++) { const i = I(tx, ty), k = G[i]; if (OCC[i]) continue; const z = ZN[i] >= 0 ? zones[ZN[i]] : null;
     const w = k === K.plaza ? .05 : k === K.gravel && z ? .05 : k === K.sidewalk && REG[i] === R.ROAD ? .006 : k === K.sandp && REG[i] === R.BEACH ? .012 : k === K.pitch ? .03 : k === K.boardwalk ? .02 : k === K.sidewalk && z ? .04 : 0;
     if (hash(tx, ty, 30) < w) spots.push([tx, ty]); }
   const r = rng(77); shuffled(r, spots).slice(0, 64).forEach(([x, y], n) => { if (n % 9 === 8) put(pk(r, ['cat-orange', 'cat-black', 'dog-shiba', 'dog-white', 'pigeons']), x, y); else pr(FOLK[n % FOLK.length], x, y); }); })();
@@ -596,5 +596,5 @@ const REGIONS = [['Pine Mountains', 40.5, 3.2], ['Mirror Lake', 42, 12.6], ['Sun
   ['Windy Hill', 58, 11.6], ['Kite Hill', 58.6, 54], ['Silver River', 57.2, 16.6], ['Sunny Beach', 67.4, 27.6], ['Shell Beach', 66, 47], ['Oasis', 7, 50.6]].map(([name, x, y], n) => ({ name, x: x * S, y: y * S, big: n < 5 }));
 const STREETS = [['Main Avenue', 32.5, 33.5], ['Main Avenue', 56.5, 33.5], ['Ring Road', 40.5, 22.5], ['Ring Road', 48.5, 45.5], ['Lake Street', 44.5, 36.5], ['Market Street', 52.5, 25.5], ['School Street', 36.5, 42.5], ['Coast Road', 64.5, 27], ['Orchard Street', 32.5, 28.5], ['Park Street', 56.5, 39.5], ['Pass Road', 23.4, 12.6], ['Desert Road', 20.9, 39.8], ['Sand Line railway', 20, 50.2]].map(([name, x, y]) => ({ name, x: x * S, y: y * S }));
 const counts = {}; OBJ.forEach(o => { counts[o.t] = (counts[o.t] || 0) + 1; });
-return { S, COLS, ROWS, CH, CW, CR, G, KN, ZN, REG, OBJ, DEC, CHUNKS, zones, REGIONS, STREETS, TCOL, TYPES, render, info, counts, zoneKit: !!ZK, zkCount, BASEC, FOLK };
+return { S, COLS, ROWS, CH, CW, CR, G, KN, ZN, REG, OBJ, DEC, CHUNKS, zones, REGIONS, STREETS, TCOL, TYPES, render, drawObj, info, counts, zoneKit: !!ZK, zkCount, BASEC, FOLK };
 })();

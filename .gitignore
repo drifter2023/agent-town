@@ -1,4 +1,6 @@
 node_modules/
+.wrangler/
+prototype/dist/
 __pycache__/
 *.pyc
 prototype/test/page.js

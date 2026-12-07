@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Town · NES 32×16 居民像素方案实验室</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{
+  --bg:#F3F0FA; --surface:#FFFFFF; --surface-2:#F7F5FC; --fg:#2A2433; --muted:#635C70; --line:#DDD6EA;
+  --accent:#6A4FC9; --accent-fg:#FFFFFF; --chip:#ECE6FA; --stage:#E7F3E0;
+  --font-display:'Fredoka','PingFang SC','Noto Sans SC',system-ui,sans-serif;
+  --font-body:Inter,'PingFang SC','Noto Sans SC',system-ui,sans-serif;
+  --font-code:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#17141D; --surface:#221E2A; --surface-2:#1C1923; --fg:#EEEAF5; --muted:#ADA6BB; --line:#3A3446;
+  --accent:#B4A2F2; --accent-fg:#1A1426; --chip:#2F2840; --stage:#273026; color-scheme:dark;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:14.5px;line-height:1.5}
+.wrap{max-width:1280px;margin:0 auto;padding:24px 20px 56px;display:flex;flex-direction:column;gap:22px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px 24px}
+h1{margin:0;font-family:var(--font-display);font-weight:700;font-size:30px;line-height:1.15}
+h2{margin:0;font-family:var(--font-display);font-weight:600;font-size:20px}
+.lede{margin:6px 0 0;color:var(--muted);max-width:70ch}
+.top-links{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.nav-link{font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;padding:6px 12px;border-radius:10px;background:var(--chip)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px}
+.seg{display:inline-flex;flex-wrap:wrap;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+.seg button,.pill-btn{border:0;border-radius:9px;padding:7px 13px;font:600 13px var(--font-body);background:transparent;color:var(--fg);cursor:pointer;transition:background .12s,color .12s}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
+.pill-btn{background:var(--surface-2);border:1px solid var(--line)}
+.pill-btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.ctrl-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.ctrl-label{font-size:12.5px;font-weight:600;color:var(--muted);min-width:96px}
+.badge{font-family:var(--font-code);font-size:12px;color:var(--muted);background:var(--chip);padding:3px 10px;border-radius:999px}
+.sec-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.main-stage{display:flex;justify-content:center;align-items:center;background:var(--stage);border-radius:14px;padding:16px;overflow:auto;min-height:420px}
+.main-stage canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges;max-width:100%;height:auto}
+.main-stage canvas.smooth,.sp-cell canvas.smooth,.block-card canvas.smooth{image-rendering:auto}
+.style-desc{margin:10px 0 0;color:var(--muted);font-size:13.5px}
+
+/* Zoomed Figurine Comparison Table */
+.row-list{display:flex;flex-direction:column;gap:10px}
+.style-row{display:grid;grid-template-columns:250px minmax(0,1fr);gap:12px;align-items:center;background:var(--surface-2);border:2px solid var(--line);border-radius:14px;padding:10px 14px;cursor:pointer;transition:border-color .15s}
+@media (max-width:860px){.style-row{grid-template-columns:1fr}}
+.style-row:hover{border-color:var(--accent)}
+.style-row.active{border-color:var(--accent);box-shadow:0 0 0 3px rgba(106,79,201,.18)}
+.style-meta strong{display:block;font-size:14.5px}
+.style-meta .tag{display:inline-block;margin-top:3px;font-family:var(--font-code);font-size:11.5px;color:var(--muted);background:var(--chip);padding:2px 8px;border-radius:999px}
+.style-meta p{margin:6px 0 0;font-size:12.5px;color:var(--muted);line-height:1.4}
+.sprite-strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+@media (max-width:600px){.sprite-strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.sp-cell{background:var(--stage);border-radius:10px;padding:6px 4px 4px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.sp-cell canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+.sp-cell span{font-size:11px;color:var(--muted);font-weight:600}
+
+/* In-Scene Block Comparison Grid */
+.block-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (max-width:820px){.block-grid{grid-template-columns:1fr}}
+.block-card{background:var(--surface-2);border:2px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;transition:border-color .15s}
+.block-card:hover{border-color:var(--accent)}
+.block-card.active{border-color:var(--accent);box-shadow:0 0 0 3px rgba(106,79,201,.18)}
+.block-card .cv-box{background:var(--stage);padding:10px;display:flex;justify-content:center}
+.block-card canvas{width:100%;height:auto;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+.block-card .cap{padding:9px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+.block-card .cap code{font-family:var(--font-code);font-size:11.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 id="t-title">NES · 32×16 居民像素方案对比</h1>
+      <p class="lede" id="t-lede">锁定 NES 54 色调色板与 32×16 像素/格密度，提供 4 种截然不同的居民小人（Figurine）实现方案与旧版直接对比——同时看放大五官细节和放进街区里的比例和谐度。</p>
+    </div>
+    <div class="top-links">
+      <a class="nav-link" href="./style-lab.html" id="t-back">← 色板/密度实验室</a>
+      <div class="seg" role="group" aria-label="Language">
+        <button id="langZh" aria-pressed="true">中文</button>
+        <button id="langEn" aria-pressed="false">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="panel" style="display:flex;flex-direction:column;gap:12px">
+    <div class="ctrl-row">
+      <span class="ctrl-label" id="l-style">居民方案 Style</span>
+      <div class="seg" id="styleBtns"></div>
+    </div>
+    <div class="ctrl-row">
+      <span class="ctrl-label" id="l-opt">操作与导出</span>
+      <button class="pill-btn" id="btnZoom">放大倍数: 4×</button>
+      <button class="pill-btn primary" id="btnExpBlock">导出当前街区 1× PNG</button>
+      <button class="pill-btn" id="btnExpSheet">导出居民图集 PNG</button>
+    </div>
+  </section>
+
+  <!-- 1. Zoomed Figurine Comparison Table (Faces & Details Up Close!) -->
+  <section class="panel">
+    <div class="sec-head">
+      <h2 id="t-zoom">1. 五官与细节 5× 放大对比（点击任意一行切到下方街区预览）</h2>
+      <span class="badge">NES 54-color · 32×16 tile scale (0.5×)</span>
+    </div>
+    <div class="row-list" id="rowList"></div>
+  </section>
+
+  <!-- 2. Main Interactive NES 32x16 Block Stage -->
+  <section class="panel">
+    <div class="sec-head">
+      <h2 id="stageTitle">2. 街区实景预览</h2>
+      <span class="badge" id="dimBadge">220×162 px · NES · 32×16/tile</span>
+    </div>
+    <div class="main-stage">
+      <canvas id="mainCv"></canvas>
+    </div>
+    <p class="style-desc" id="styleDesc"></p>
+  </section>
+
+  <!-- 3. All 4 New Styles Side-by-Side In-Scene -->
+  <section class="panel">
+    <div class="sec-head">
+      <h2 id="t-inscene">3. 四种方案放进街区后的并排比例对比</h2>
+      <span class="badge" id="t-inscene-note">同一栋建筑 · 同一条街道 · 对比人物与建筑的比例和辨识度</span>
+    </div>
+    <div class="block-grid" id="blockGrid"></div>
+  </section>
+</div>
+
+<script src="../prototype/src/kitcore.js"></script>
+<script src="./pixel-engine.js"></script>
+<script src="./citizen-lab.js"></script>
+<script>
+(() => {
+'use strict';
+const { createPixelCtx } = window.PixelArt;
+const { STYLES, drawCitizen } = window.CitizenLab;
+const B = id => BLD.find(b => b.id === id);
+
+let lang = 'zh';
+const T = {
+  zh: {
+    title: 'NES · 32×16 居民像素方案对比',
+    lede: '锁定 NES 54 色调色板与 32×16 像素/格密度，提供 4 种截然不同的居民小人（Figurine）实现方案与旧版直接对比——同时看放大五官细节和放进街区里的比例和谐度。',
+    back: '← 色板/密度实验室',
+    style: '居民方案 Style',
+    opt: '操作与导出',
+    zoom: z => `街区放大倍数: ${z}×`,
+    expBlock: '导出当前街区 1× PNG',
+    expSheet: '导出居民图集 PNG',
+    zoomHead: '1. 原版矢量 vs 四种像素方案 放大对比（点击任意一行切到下方街区预览）',
+    stageHead: '2. 街区实景预览 · ',
+    insceneHead: '3. 原版矢量与四种方案放进街区后的并排对比',
+    insceneNote: '同一栋建筑 · 同一条街道 · 直接对比原版与四种像素小人比例和辨识度',
+    folkLabels: ['Mei (人)', 'Mochi (猫)', 'Kenji (人)', 'Hana (兔)', 'Rocco (离线)', 'Pia (离线)'],
+  },
+  en: {
+    title: 'NES · 32×16 Citizen Figurine Lab',
+    lede: 'Locked to the 54-color NES palette at 32×16 px/tile. Compare 4 distinct citizen figurine approaches side-by-side (plus the old auto-rasterized reference) both zoomed-in for facial clarity and in-scene next to buildings.',
+    back: '← Palette / Grid Lab',
+    style: 'Figurine Style',
+    opt: 'Actions & Export',
+    zoom: z => `Stage Zoom: ${z}×`,
+    expBlock: 'Export Block 1× PNG',
+    expSheet: 'Export Sprite Sheet PNG',
+    zoomHead: '1. Original Vector vs. 4 Pixel Approaches Close-Up (click any row to preview in block)',
+    stageHead: '2. Live Block Preview · ',
+    insceneHead: '3. Side-by-Side In-Scene Comparison (Original + 4 Pixel Approaches)',
+    insceneNote: 'Same buildings & street — compare original vector against all 4 NES figurine approaches',
+    folkLabels: ['Mei (Human)', 'Mochi (Cat)', 'Kenji (Human)', 'Hana (Rabbit)', 'Rocco (Off)', 'Pia (Off)'],
+  },
+};
+
+const FOLK = [
+  { name: 'Mei', species: 'human', skin: 'Warm', hair: 'Bun', hairColor: 'Black', outfit: 'Apron', color: 'Coral', acc: 'None', online: true },
+  { name: 'Mochi', species: 'cat', fur: 'Ginger', outfit: 'Apron', color: 'Rose', acc: 'Bell collar', online: true },
+  { name: 'Kenji', species: 'human', skin: 'Light', hair: 'Spiky', hairColor: 'Blue-gray', outfit: 'Hoodie', color: 'Sky', acc: 'Headphones', online: true },
+  { name: 'Hana', species: 'rabbit', fur: 'White', outfit: 'Dress', color: 'Lilac', acc: 'Flower crown', online: true },
+  { name: 'Rocco', species: 'raccoon', fur: 'Gray', pattern: 'Mask', outfit: 'Construction', color: 'Sun', acc: 'None', online: false },
+  { name: 'Pia', species: 'human', skin: 'Light', hair: 'Twin tails', hairColor: 'Blonde', outfit: 'Sweater', color: 'Mint', acc: 'Scarf', online: false },
+];
+
+const MINI = {
+  cols: 6, rows: 6, worldW: 440, worldH: 324, ox: 220, oy: 98, base: 18,
+  plinth: ['#B98AD9', '#9A6FC0'],
+  map() {
+    const m = Array.from({ length: 6 }, () => Array(6).fill('grass'));
+    for (let x = 0; x < 6; x++) { m[2][x] = 'sidewalk'; m[3][x] = 'road-x'; m[4][x] = 'sidewalk'; }
+    m[3][3] = 'crosswalk'; m[5][3] = 'path'; m[5][0] = 'water'; m[5][1] = 'lilypads-tile'; m[5][4] = 'meadow'; m[5][5] = 'meadow';
+    return m;
+  },
+  buildings: [['cottage', 0, 0], ['bakery', 2, 0], ['cafe', 4, 0]],
+  props: [[0.1, 2, 'streetlight'], [2.1, 2, 'bench'], [4.65, 2.05, 'cafetable'], [5.4, 2.0, 'postbox'], [1.2, 4, 'hydrant'], [4.7, 4, 'streetlight'], [5.35, 4.9, 'noticeboard']],
+  plants: [[1.8, 5.1, 'tree-blossom'], [5.1, 5.4, 'tree-round'], [0.0, 4.1, 'bush'], [4.1, 5.2, 'flowerbed']],
+  animals: [[1.6, 4.35, 'cat-orange']],
+  spots: [[1.35, 2.15], [3.5, 2.25], [3.6, 4.35], [2.85, 5.1], [0.55, 4.2], [5.15, 2.45]],
+};
+
+const SCALE = 0.5; // 32x16 px per tile (exact 2:1 isometric)
+const state = { style: 'hybrid_auto', zoom: 4 };
+let lastMainPctx = null;
+
+function drawBlockContents(c, styleId) {
+  c.save();
+  c.translate(MINI.ox, MINI.oy);
+
+  const a = P(0, 6), b = P(6, 6), cc = P(6, 0);
+  path(c, [[a[0] + 5, a[1] + 24], [b[0] + 5, b[1] + 27], [cc[0] + 8, cc[1] + 23], b]);
+  c.fillStyle = 'rgba(40,30,60,.18)'; c.fill();
+  poly(c, [a, b, U(b, -18), U(a, -18)], MINI.plinth[0], 1.4);
+  poly(c, [b, cc, U(cc, -18), U(b, -18)], MINI.plinth[1], 1.4);
+
+  const m = MINI.map();
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) {
+    const k = m[y][x];
+    if (k === 'lilypads-tile') nature(c, 'lilypads', x, y);
+    else tile(c, k, x, y);
+  }
+
+  const objs = [];
+  MINI.buildings.forEach(([id, x, y]) => { const bb = B(id); objs.push({ d: x + y + bb.w + bb.h - 0.6, f: () => building(c, bb, x, y) }); });
+  MINI.props.forEach(([x, y, k]) => objs.push({ d: x + y + 0.55, f: () => prop(c, k, x, y) }));
+  MINI.plants.forEach(([x, y, k]) => objs.push({ d: x + y + 0.6, f: () => nature(c, k, x, y) }));
+  MINI.animals.forEach(([x, y, k]) => objs.push({ d: x + y + 0.5, f: () => animal(c, k, x, y) }));
+  MINI.spots.forEach(([x, y], i) => objs.push({
+    d: x + y + 1.2,
+    f: () => {
+      const s = P(x + 0.5, y + 0.5);
+      if (styleId === 'original_vector') resident(c, FOLK[i], s[0], s[1]);
+      else drawCitizen(c, FOLK[i], s[0], s[1], styleId, SCALE);
+    },
+  }));
+  objs.sort((u, v) => u.d - v.d).forEach(o => o.f());
+
+  c.save();
+  const pl = P(6 * 0.36, 6);
+  c.translate(pl[0], pl[1] + 4);
+  c.transform(1, 0.5, 0, 1, 0, 0);
+  rr(c, -26, 0, 52, 11, 2, '#F2C14E', 1);
+  c.fillStyle = '#4A3516'; c.font = '700 7px Fredoka'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(styleId === 'original_vector' ? 'ORIGINAL' : 'NES', 0, 5.5);
+  c.restore();
+
+  c.restore();
+}
+
+function renderBlockPctx(styleId) {
+  const pw = Math.round(MINI.worldW * SCALE);
+  const ph = Math.round(MINI.worldH * SCALE);
+  const p = createPixelCtx(pw, ph, { palette: 'nes', dither: true, outline: true });
+  p.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  drawBlockContents(p, styleId);
+  return p;
+}
+
+function renderVectorBlock(canvas, dispW) {
+  const dpr = 2;
+  const sc = (dispW / MINI.worldW) * dpr;
+  canvas.width = Math.round(MINI.worldW * sc);
+  canvas.height = Math.round(MINI.worldH * sc);
+  canvas.style.width = dispW + 'px';
+  canvas.style.height = Math.round(MINI.worldH * (dispW / MINI.worldW)) + 'px';
+  canvas.classList.add('smooth');
+  const c = canvas.getContext('2d');
+  c.setTransform(sc, 0, 0, sc, 0, 0);
+  c.clearRect(0, 0, MINI.worldW, MINI.worldH);
+  OUT = true;
+  drawBlockContents(c, 'original_vector');
+}
+
+function renderOneSprite(canvas, personObj, styleId, zoom) {
+  const pw = 24, ph = 32;
+  if (styleId === 'original_vector') {
+    const cssW = pw * zoom, cssH = ph * zoom;
+    const dpr = 2;
+    canvas.width = cssW * dpr;
+    canvas.height = cssH * dpr;
+    canvas.style.width = cssW + 'px';
+    canvas.style.height = cssH + 'px';
+    canvas.classList.add('smooth');
+    const c = canvas.getContext('2d');
+    const sc = SCALE * zoom * dpr;
+    c.setTransform(sc, 0, 0, sc, 12 * zoom * dpr, 28 * zoom * dpr);
+    c.clearRect(-24, -56, 48, 64);
+    OUT = true;
+    resident(c, personObj, 0, 0);
+    return;
+  }
+  canvas.classList.remove('smooth');
+  const p = createPixelCtx(pw, ph, { palette: 'nes', dither: true, outline: true });
+  p.setTransform(SCALE, 0, 0, SCALE, 12, 28);
+  drawCitizen(p, personObj, 0, 0, styleId, SCALE);
+  p.blitTo(canvas, zoom);
+  canvas.style.width = (pw * zoom) + 'px';
+  canvas.style.height = (ph * zoom) + 'px';
+}
+
+function renderAll() {
+  const tr = T[lang];
+  document.getElementById('t-title').textContent = tr.title;
+  document.getElementById('t-lede').textContent = tr.lede;
+  document.getElementById('t-back').textContent = tr.back;
+  document.getElementById('l-style').textContent = tr.style;
+  document.getElementById('l-opt').textContent = tr.opt;
+  document.getElementById('btnZoom').textContent = tr.zoom(state.zoom);
+  document.getElementById('btnExpBlock').textContent = tr.expBlock;
+  document.getElementById('btnExpSheet').textContent = tr.expSheet;
+  document.getElementById('t-zoom').textContent = tr.zoomHead;
+  document.getElementById('t-inscene').textContent = tr.insceneHead;
+  document.getElementById('t-inscene-note').textContent = tr.insceneNote;
+
+  // Style switcher buttons
+  const sb = document.getElementById('styleBtns');
+  sb.innerHTML = '';
+  STYLES.forEach(st => {
+    const b = document.createElement('button');
+    b.textContent = lang === 'zh' ? st.nameZh : st.name;
+    b.setAttribute('aria-pressed', String(state.style === st.id));
+    b.addEventListener('click', () => { state.style = st.id; renderAll(); });
+    sb.append(b);
+  });
+
+  // 1. Zoomed Figurine Comparison Table
+  const list = document.getElementById('rowList');
+  list.innerHTML = '';
+  STYLES.forEach(st => {
+    const row = document.createElement('div');
+    row.className = 'style-row' + (state.style === st.id ? ' active' : '');
+    const meta = document.createElement('div'); meta.className = 'style-meta';
+    meta.innerHTML = `<strong>${lang === 'zh' ? st.nameZh : st.name}</strong><span class="tag">${lang === 'zh' ? st.tagZh : st.tag}</span><p>${lang === 'zh' ? st.descZh : st.desc}</p>`;
+    const strip = document.createElement('div'); strip.className = 'sprite-strip';
+    FOLK.forEach((f, idx) => {
+      const cell = document.createElement('div'); cell.className = 'sp-cell';
+      const cv = document.createElement('canvas');
+      renderOneSprite(cv, f, st.id, 4);
+      const lb = document.createElement('span'); lb.textContent = tr.folkLabels[idx];
+      cell.append(cv, lb);
+      strip.append(cell);
+    });
+    row.append(meta, strip);
+    row.addEventListener('click', () => { state.style = st.id; renderAll(); });
+    list.append(row);
+  });
+
+  // 2. Main Block Stage
+  const curStyle = STYLES.find(s => s.id === state.style) || STYLES[0];
+  document.getElementById('stageTitle').textContent = tr.stageHead + (lang === 'zh' ? curStyle.nameZh : curStyle.name);
+  document.getElementById('styleDesc').textContent = lang === 'zh' ? curStyle.descZh : curStyle.desc;
+  const mainCv = document.getElementById('mainCv');
+  if (state.style === 'original_vector') {
+    lastMainPctx = null;
+    renderVectorBlock(mainCv, Math.round(MINI.worldW * SCALE * state.zoom));
+    document.getElementById('dimBadge').textContent = `${MINI.worldW}×${MINI.worldH} vector · Canvas 2D`;
+  } else {
+    const mainPctx = renderBlockPctx(state.style);
+    lastMainPctx = mainPctx;
+    mainCv.classList.remove('smooth');
+    mainPctx.blitTo(mainCv, state.zoom);
+    mainCv.style.width = (mainPctx.width * state.zoom) + 'px';
+    mainCv.style.height = (mainPctx.height * state.zoom) + 'px';
+    document.getElementById('dimBadge').textContent = `${mainPctx.width}×${mainPctx.height} px · NES 54-color · 32×16/tile`;
+  }
+
+  // 3. In-Scene Comparison Grid (Original Vector + 4 Pixel Approaches)
+  const bg = document.getElementById('blockGrid');
+  bg.innerHTML = '';
+  STYLES.slice(0, 5).forEach(st => {
+    const card = document.createElement('div');
+    card.className = 'block-card' + (state.style === st.id ? ' active' : '');
+    const box = document.createElement('div'); box.className = 'cv-box';
+    const cv = document.createElement('canvas');
+    if (st.id === 'original_vector') {
+      renderVectorBlock(cv, 600);
+      cv.style.width = '100%'; cv.style.height = 'auto';
+    } else {
+      const p = renderBlockPctx(st.id);
+      p.blitTo(cv, 3);
+    }
+    box.append(cv);
+    const cap = document.createElement('div'); cap.className = 'cap';
+    cap.innerHTML = `<strong>${lang === 'zh' ? st.nameZh : st.name}</strong><code>${lang === 'zh' ? st.tagZh : st.tag}</code>`;
+    card.append(box, cap);
+    card.addEventListener('click', () => { state.style = st.id; renderAll(); document.getElementById('stageTitle').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    bg.append(card);
+  });
+}
+
+document.getElementById('langZh').addEventListener('click', () => { lang = 'zh'; document.getElementById('langZh').setAttribute('aria-pressed', 'true'); document.getElementById('langEn').setAttribute('aria-pressed', 'false'); renderAll(); });
+document.getElementById('langEn').addEventListener('click', () => { lang = 'en'; document.getElementById('langEn').setAttribute('aria-pressed', 'true'); document.getElementById('langZh').setAttribute('aria-pressed', 'false'); renderAll(); });
+document.getElementById('btnZoom').addEventListener('click', () => { state.zoom = state.zoom === 4 ? 3 : state.zoom === 3 ? 5 : 4; renderAll(); });
+document.getElementById('btnExpBlock').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = lastMainPctx ? lastMainPctx.toDataURL(1) : document.getElementById('mainCv').toDataURL('image/png');
+  a.download = `agent-town-nes-32x16-${state.style}-1x.png`;
+  a.click();
+});
+document.getElementById('btnExpSheet').addEventListener('click', () => {
+  const cellW = 24, cellH = 32;
+  const p = createPixelCtx(FOLK.length * cellW, cellH, { palette: 'nes', dither: true, outline: true });
+  FOLK.forEach((f, i) => {
+    p.setTransform(SCALE, 0, 0, SCALE, i * cellW + 12, 28);
+    drawCitizen(p, f, 0, 0, state.style, SCALE);
+  });
+  const a = document.createElement('a');
+  a.href = p.toDataURL(1);
+  a.download = `agent-town-citizens-nes-${state.style}-1x.png`;
+  a.click();
+});
+
+renderAll();
+})();
+</script>
+</body>
+</html>

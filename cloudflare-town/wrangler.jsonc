@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "agent-town-worker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-01-15",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "DEFAULT_TOWN": "kamakura",
+    "TICK_MS": "12500"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "TOWN",
+        "class_name": "TownDurableObject"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["TownDurableObject"]
+    }
+  ]
+  // Optional production bindings (uncomment when deploying multi-town / semantic recall):
+  // "r2_buckets": [{ "binding": "MAPS_R2", "bucket_name": "agent-town-maps" }],
+  // "vectorize": [{ "binding": "MEMORIES_VEC", "index_name": "agent-town-memories" }]
+}

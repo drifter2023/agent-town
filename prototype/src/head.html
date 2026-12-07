@@ -30,18 +30,24 @@ h1{margin:0;font-family:var(--font-display);font-weight:600;font-size:30px;lette
 .lang{display:inline-flex;gap:2px;padding:2px;background:var(--surface);border:1px solid var(--line);border-radius:999px}
 .lang button{min-width:48px;min-height:44px;border:0;border-radius:999px;padding:0 12px;background:transparent;color:var(--muted);font:600 14px var(--font-body);cursor:pointer;white-space:nowrap}
 .lang button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
+.pill-btn{min-height:44px;border:1px solid var(--line);border-radius:999px;padding:0 14px;background:var(--surface);color:var(--muted);font:600 14px var(--font-body);cursor:pointer;white-space:nowrap}
+.pill-btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
 .game{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
 @media (max-width:960px){.game{grid-template-columns:minmax(0,1fr)}}
 .col{display:flex;flex-direction:column;gap:14px;min-width:0}
-.world{position:relative;border-radius:18px;overflow:hidden;background:#BFD9E6;min-width:0;aspect-ratio:3/2}
+.world{position:relative;border-radius:18px;overflow:hidden;background:#BFD9E6;min-width:0;aspect-ratio:3/2;user-select:none}
 @media (max-width:600px){.world{aspect-ratio:1/1}}
-canvas#cv{display:block;width:100%;height:100%;touch-action:manipulation;cursor:pointer}
-.overlay-ui{position:absolute;left:10px;right:10px;bottom:10px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px;pointer-events:none;flex-wrap:wrap}
+canvas#cv{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.world.drag canvas#cv{cursor:grabbing}
+canvas.pixelated{image-rendering:pixelated;image-rendering:crisp-edges}
+.mini{position:absolute;top:10px;right:10px;width:176px;border-radius:10px;border:2px solid rgba(255,255,255,.92);box-shadow:0 2px 10px rgba(0,0,0,.22);cursor:crosshair;touch-action:none;background:#BFD9E6;z-index:2;display:block}
+.overlay-ui{position:absolute;left:10px;right:10px;bottom:10px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px;pointer-events:none;flex-wrap:wrap;z-index:2}
 .overlay-ui > *{pointer-events:auto}
 .where{background:rgba(255,255,255,.9);color:#202421;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;max-width:100%}
-.tools{display:flex;gap:6px}
+.tools{display:flex;gap:6px;flex-wrap:wrap}
 .tools button{min-width:44px;height:44px;border:0;border-radius:12px;background:rgba(255,255,255,.9);color:#202421;font:600 14px var(--font-body);padding:0 10px;cursor:pointer;white-space:nowrap}
 .tools button[aria-pressed="true"]{background:#2E6B4E;color:#fff}
+@media (max-width:600px){.mini{width:120px;top:8px;right:8px}.tools button{min-width:38px;height:38px;padding:0 8px;font-size:13px}}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
 .card h2{margin:0;font-family:var(--font-display);font-weight:600;font-size:18px}
@@ -104,6 +110,7 @@ details summary{cursor:pointer;font-weight:600;font-size:14px;min-height:32px}
         <button type="button" id="langEn" lang="en" aria-pressed="true">EN</button>
         <button type="button" id="langZh" lang="zh-CN" aria-pressed="false">中文</button>
       </div>
+      <button type="button" class="pill-btn" id="pixelBtn" aria-pressed="false" title="Toggle 8-bit pixel art mode" data-i18n="ui.pixel" data-i18n-title="ui.pixelTitle">8-bit</button>
       <div class="clock" id="clock" aria-live="off">Day 1, 6:00 AM</div>
     </div>
   </header>
@@ -126,12 +133,15 @@ details summary{cursor:pointer;font-weight:600;font-size:14px;min-height:32px}
 
   <div class="game" id="game" hidden>
     <div class="col">
-      <section class="world" aria-label="Town diorama" data-i18n-aria="ui.worldAria">
-        <canvas id="cv" width="760" height="500" role="img" data-i18n-aria="ui.canvasAria" aria-label="A miniature town: homes along Maple Street, a cafe, a grocery shop, a school, a clinic, a park with a pond and a beach. The view follows your resident."></canvas>
+      <section class="world" id="worldStage" aria-label="Town diorama" data-i18n-aria="ui.worldAria">
+        <canvas id="cv" width="760" height="500" role="img" data-i18n-aria="ui.canvasAria" aria-label="A full isometric town map with residential neighborhoods, Downtown Shops, Market Square, School, Library, Town Hall, Post Office, Clinic, Central Park, Harbor, Sunny Beach and Mirror Lake. Drag to pan, scroll to zoom, or follow your resident."></canvas>
+        <canvas id="mini" class="mini" width="176" height="93" role="img" data-i18n-aria="ui.miniAria" aria-label="Town minimap. Click or drag to pan the camera."></canvas>
         <div class="overlay-ui">
           <span class="where" id="where"></span>
           <div class="tools">
+            <button id="followBtn" aria-pressed="true" title="Recenter camera on your resident" data-i18n="ui.follow" data-i18n-title="ui.followTitle">Follow me</button>
             <button id="ringsBtn" aria-pressed="false" title="Show what your resident can see and hear" data-i18n="ui.senses" data-i18n-title="ui.sensesTitle">Senses</button>
+            <button id="zoomFit" title="Fit the whole town in view" data-i18n="ui.fit" data-i18n-title="ui.fitTitle">Fit</button>
             <button id="zoomOut" aria-label="Zoom out" data-i18n-aria="ui.zoomOut">-</button>
             <button id="zoomIn" aria-label="Zoom in" data-i18n-aria="ui.zoomIn">+</button>
           </div>
@@ -154,13 +164,16 @@ details summary{cursor:pointer;font-weight:600;font-size:14px;min-height:32px}
           <button class="btn ghost small" id="skipBtn" data-i18n="ui.skip">Skip ahead 1 game hour</button>
         </div>
         <p class="note" data-i18n="ui.speedNote">The real game runs at 1x: one game day takes 5 real hours, so one game minute is 12.5 seconds. The faster speeds are only here so you can test without waiting.</p>
-        <div class="row split">
-          <span><span class="lab" data-i18n="ui.aiLabel">AI thinking</span> <button class="btn ghost small" id="aiToggle" aria-pressed="true">On</button></span>
-          <span class="chip" id="aiCount">AI calls this game hour: 0 of 8</span>
+        <div id="aiBox" class="col" style="gap:10px">
+          <div class="row split">
+            <span><span class="lab" data-i18n="ui.aiLabel">AI thinking</span> <button class="btn ghost small" id="aiToggle" aria-pressed="true">On</button></span>
+            <span class="chip" id="aiCount">AI calls this game hour: 0 of 8</span>
+          </div>
+          <p class="ai" id="aiNote">Checking whether AI is available.</p>
+          <p class="note" data-i18n="ui.aiKeyNote">In the real game your AI key would live on the server, encrypted. In this prototype the AI is this page's built-in Claude connection. Each AI thought uses your Claude usage, so calls are kept rare: only at important moments, never more than the cap above, and at most 6 per real minute.</p>
+          <p class="note" data-i18n="ui.colorNote">When AI thinking is available, residents with a working AI connection show in color and the rest in black and white.</p>
         </div>
-        <p class="ai" id="aiNote">Checking whether AI is available.</p>
-        <p class="note" data-i18n="ui.aiKeyNote">In the real game your AI key would live on the server, encrypted. In this prototype the AI is this page's built-in Claude connection. Each AI thought uses your Claude usage, so calls are kept rare: only at important moments, never more than the cap above, and at most 6 per real minute.</p>
-        <p class="note" data-i18n="ui.colorNote">Residents with a working AI connection show in color. Residents on the routine brain alone show in black and white.</p>
+        <p class="note" id="pureNote" data-i18n="ui.pureNote" hidden>Every resident runs on its routine brain, a set of rules that plans its day, answers wishes, whispers and talk, and passes on gossip. No AI is needed.</p>
         <div class="row"><button class="btn ghost small" id="resetBtn" data-i18n="ui.reset">Start over with a new resident</button></div>
       </section>
 

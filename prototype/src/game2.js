@@ -1,6 +1,7 @@
 
 // ---------- AI brain: rare calls, one action from a fixed menu, validated, routine fallback ----------
 const AI = { sample: null, state: 'checking', inflight: 0, lastAuto: 0, recent: [], pausedUntil: 0, note: '', ok: 0, bad: 0, calls: 0, fallbacks: 0 };
+const pureMode = () => AI.state === 'off' || (!!S && !S.aiOn);
 const aiUsable = () => AI.state === 'ready' && !!S && S.aiOn && Date.now() >= AI.pausedUntil;
 function capReason(kind) {
   const hr = Math.floor(S.tick / 60); if (S.ai.hour !== hr) { S.ai.hour = hr; S.ai.count = 0; }
@@ -50,7 +51,7 @@ function validateBrain(r, kind, raw, menu) {
 const replyLang = (kind, ctx) => { if ((kind === 'whisper' || kind === 'talk' || kind === 'wish') && ctx && ctx.text) { if (hasCJK(ctx.text)) return 'zh'; if (/[A-Za-z]{2,}/.test(ctx.text)) return 'en'; } return LANG; };
 function replyLine(rl) {
   if (rl !== 'zh') return 'Reply in English.';
-  const names = IDS.filter(id => S.res[id].name === DEF[id].name).map(id => `${DEF[id].name} = ${DEF[id].zh}`).concat(PLACE_IDS.map(id => `${id} = ${t('pl.' + id, null, 'zh')}`), [`Maple Street = ${t('pl.street', null, 'zh')}`]);
+  const names = IDS.filter(id => S.res[id].name === DEF[id].name).map(id => `${DEF[id].name} = ${DEF[id].zh}`).concat(PLACE_IDS.map(id => `${id} = ${t('pl.' + id, null, 'zh')}`), [`Main Avenue = ${t('pl.street', null, 'zh')}`]);
   return 'Reply in Simplified Chinese. Write "thought" and "say" in natural, casual Simplified Chinese. JSON keys, action types and targets stay in English, exactly as the menu lists them. In Chinese text use these names: ' + names.join(', ') + '.';
 }
 function buildPrompt(r, kind, ctx) {
@@ -99,14 +100,14 @@ async function askBrain(r, kind, ctx) {
   } finally { clearTimeout(timer); r.brain.busy = false; AI.inflight--; uiDirty = true; }
 }
 function brainStatus(r) {
-  if (!r.brain.ai) return { color: false, why: t('bs.none') };
-  if (AI.state === 'checking') return { color: false, why: t('bs.checking') };
-  if (AI.state !== 'ready') return { color: false, why: t('bs.unavailable') };
-  if (!S.aiOn) return { color: false, why: t('bs.off') };
-  if (r.brain.fails >= 2) return { color: false, why: t('bs.failed') };
-  if (!r.brain.lastOk) return { color: false, why: t('bs.waiting') };
-  if (Date.now() - r.brain.lastOk > CFG.colorMs) return { color: false, why: t('bs.stale') };
-  return { color: true, why: t('bs.ok') };
+  if (AI.state === 'off') return { color: true, live: false, why: t('bs.pure') };
+  if (AI.state === 'checking') return { color: true, live: false, why: t('bs.checking') };
+  if (!S.aiOn) return { color: true, live: false, why: t('bs.off') };
+  if (!r.brain.ai) return { color: false, live: false, why: t('bs.none') };
+  if (r.brain.fails >= 2) return { color: false, live: false, why: t('bs.failed') };
+  if (!r.brain.lastOk) return { color: false, live: false, why: t('bs.waiting') };
+  if (Date.now() - r.brain.lastOk > CFG.colorMs) return { color: false, live: false, why: t('bs.stale') };
+  return { color: true, live: true, why: t('bs.ok') };
 }
 async function aiPlan(r) {
   const day = dayOfTick(S.tick), out = await askBrain(r, 'plan');
@@ -253,7 +254,20 @@ function save() { if (!S) return; try { localStorage.setItem(KEY, JSON.stringify
 function restore(d) {
   if (!d || d.v !== 2 || !d.res || !d.res[d.meId] || IDS.some(id => !d.res[id] || !d.res[id].needs || !d.res[id].brain)) return false;
   S = d; S.t = S.tick;
-  for (const r of all()) { r.fx = r.x; r.fy = r.y; r.path = []; r.brain.busy = false; r.brain.nextTry = 0; if (r.act && !r.act.arrived && r.act.spot) r.path = findPath(r.x, r.y, r.act.spot[0], r.act.spot[1]) || []; }
+  const migrated = S.map !== 'world240';
+  if (migrated) {
+    S.map = 'world240';
+    if (typeof S.zoom === 'number' && Number.isInteger(S.zoom) && S.zoom >= 0 && S.zoom <= 3) S.zoom = [0.5, 0.7, 1, 1.4][S.zoom] || 0.85;
+  }
+  for (const r of all()) {
+    const def = DEF[r.id], hsp = homeSpots(def)[IDS.filter(o => DEF[o].home === def.home).indexOf(r.id) % 3];
+    if (migrated || !walkable(r.x, r.y)) { r.x = hsp[0]; r.y = hsp[1]; r.act = null; }
+    r.fx = r.x; r.fy = r.y; r.path = []; r.brain.busy = false; r.brain.nextTry = 0;
+    if (r.act && !r.act.arrived && r.act.spot) {
+      if (!walkable(r.act.spot[0], r.act.spot[1])) r.act = null;
+      else r.path = findPath(r.x, r.y, r.act.spot[0], r.act.spot[1]) || [];
+    }
+  }
   for (const w of S.wishes) if (w.status === 'considering') w.status = 'new';
   return true;
 }

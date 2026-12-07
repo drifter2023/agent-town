@@ -3,7 +3,7 @@ D="$(cd "$(dirname "$0")/.." && pwd)"
 export D
 cat $D/parts/p0.js $D/parts/p[1-9].js $D/parts/pz.js > $D/zone-elements.js
 node --check $D/zone-elements.js && echo SYNTAX_OK
-{ cat $D/dev/page-head.html $D/dev/kit-core.js; echo; cat $D/zone-elements.js $D/dev/page-tail.js; echo '</script>'; } > $D/agent-town-zone-kit.html
+{ cat $D/dev/page-head.html; echo; cat $D/../pixel-art/pixel-engine.js; echo; cat $D/dev/kit-core.js; echo; cat $D/zone-elements.js $D/dev/page-tail.js; echo '</script>'; } > $D/agent-town-zone-kit.html
 python3 - <<'PY'
 import re
 import os

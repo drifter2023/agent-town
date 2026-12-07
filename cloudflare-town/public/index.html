@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agent Town — Live Isometric World</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div id="loading" class="loading">Loading Agent Town…</div>
+
+<!-- Full-screen isometric map stage -->
+<div class="stage" id="stage" tabindex="0" role="application" aria-label="Agent Town interactive world map. Drag to pan, scroll to zoom, arrow keys move, H toggles UI.">
+  <canvas id="map"></canvas>
+</div>
+
+<!-- Light, collapsible floating HUD -->
+<div class="hud" id="hud">
+  <!-- Minimal restore pill shown only in Zen / Hide-UI mode -->
+  <button id="zenShow" class="glass zen-btn" type="button" hidden title="Show interface (H)">Show UI</button>
+
+  <!-- Top-left compact dock: Town name, live status, panel show/hide toggles -->
+  <div id="dockTl" class="glass dock-tl" role="toolbar" aria-label="Panels">
+    <div class="brand">
+      <span id="wsDot" class="ws-dot" title="WebSocket connecting"></span>
+      <span id="townTitle" class="brand-title">Kamakura</span>
+      <span id="clock" class="clock">Connecting…</span>
+    </div>
+    <span class="vsep" aria-hidden="true"></span>
+    <button id="togTools" type="button" aria-pressed="true" title="Show or hide map tools">Tools</button>
+    <button id="togTown" type="button" aria-pressed="false" title="Show or hide town panel">Town</button>
+    <button id="togMini" type="button" aria-pressed="true" title="Show or hide minimap">Map</button>
+    <button id="btnZen" type="button" title="Hide all panels (H)">Hide</button>
+  </div>
+
+  <!-- Floating Tools bar (style, layers, zoom, sim speed) -->
+  <div id="panelTools" class="glass panel-tools" role="toolbar" aria-label="Map tools">
+    <div class="seg" role="group" aria-label="Drawing style">
+      <button id="stCartoon" type="button" aria-pressed="false">Cartoon</button>
+      <button id="stClean" type="button" aria-pressed="false">Clean</button>
+      <button id="stPixel" type="button" aria-pressed="true">8-bit</button>
+    </div>
+    <div class="seg" role="group" aria-label="Layers">
+      <button id="tLabels" type="button" aria-pressed="true">Labels</button>
+      <button id="tGrid" type="button" aria-pressed="false">Grid</button>
+    </div>
+    <div class="seg" role="group" aria-label="Zoom">
+      <button id="zOut" type="button" aria-label="Zoom out">&minus;</button>
+      <button id="zFit" type="button" title="Fit whole town (0)">Fit</button>
+      <button id="zIn" type="button" aria-label="Zoom in">+</button>
+      <span id="zPct" class="zpct">100%</span>
+    </div>
+    <div class="seg" role="group" aria-label="Simulation time">
+      <button id="btnTick1" type="button" title="Advance 1 game minute">+1m</button>
+      <button id="btnTick15" type="button" title="Advance 15 game minutes">+15m</button>
+    </div>
+    <button id="closeTools" class="ghost-close" type="button" aria-label="Hide tools">&times;</button>
+  </div>
+
+  <!-- Floating Right Town Drawer (Residents, Journal, Places + Whisper/Talk/Wish) -->
+  <aside id="panelTown" class="glass panel-town" aria-label="Town panel">
+    <div class="drawer-head">
+      <div class="tabs" role="tablist">
+        <button id="tabLive" type="button" role="tab" aria-pressed="true">Residents</button>
+        <button id="tabJournal" type="button" role="tab" aria-pressed="false">Journal</button>
+        <button id="tabPlaces" type="button" role="tab" aria-pressed="false">Places</button>
+      </div>
+      <button id="closeTown" class="ghost-close" type="button" aria-label="Hide town panel">&times;</button>
+    </div>
+
+    <div class="drawer-body">
+      <div id="paneLive" class="tab-pane"></div>
+      <div id="paneJournal" class="tab-pane" hidden></div>
+      <div id="panePlaces" class="tab-pane" hidden></div>
+    </div>
+
+    <div class="composer">
+      <select id="resSelect" aria-label="Target resident"></select>
+      <div class="composer-row">
+        <input id="msgInput" type="text" placeholder="Whisper a place, talk, or wish…">
+      </div>
+      <div class="composer-row">
+        <button id="btnWhisper" class="act-btn" type="button">Whisper</button>
+        <button id="btnTalk" class="act-btn sec" type="button">Talk</button>
+        <button id="btnWish" class="act-btn sec" type="button">+ Wish</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Floating Bottom-Right Minimap -->
+  <div id="panelMini" class="glass panel-mini">
+    <div class="mini-wrap">
+      <canvas id="mini" role="img" aria-label="Town minimap — click or drag to jump"></canvas>
+      <button id="closeMini" class="mini-x" type="button" aria-label="Hide minimap">&times;</button>
+    </div>
+  </div>
+
+  <!-- Floating Bottom-Left Inspector Card (zone, terrain, or live resident) -->
+  <div id="card" class="glass card" hidden>
+    <button id="cardX" class="x" type="button" aria-label="Close">&times;</button>
+    <div class="kind"><span id="cardSw" class="sw"></span><span id="cardKind"></span></div>
+    <h3 id="cardName"></h3>
+    <p id="cardOwn" class="own"></p>
+    <p id="cardUse"></p>
+    <div id="cardNeeds" class="needs-grid" hidden></div>
+    <p id="cardMeta" class="meta"></p>
+    <div id="cardActions" class="card-actions" hidden></div>
+  </div>
+
+  <!-- Subtle bottom-center status chip -->
+  <div id="status" class="glass status" aria-live="polite"></div>
+</div>
+
+<script src="/engine.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

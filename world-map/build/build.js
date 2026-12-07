@@ -1,6 +1,7 @@
 const fs = require('fs'), d = __dirname, rd = f => fs.readFileSync(d + '/' + f, 'utf8');
 const ready = fs.existsSync(d + '/../../zone-kit/zone-elements.js'), zk = ready ? fs.readFileSync(d + '/../../zone-kit/zone-elements.js', 'utf8') : '';
-const script = `(() => {\n'use strict';\n// ---------- art kit core (copied from agent-town-kit.html) ----------\n${rd('kitcore.js')}\n${zk ? '// ---------- zone elements (zonekit/zone-elements.js) ----------\n' + zk + '\n' : ''}${rd('world.js')}\n${rd('app.js')}\n})();`;
+const pe = fs.readFileSync(d + '/../../pixel-art/pixel-engine.js', 'utf8');
+const script = `(() => {\n'use strict';\n// ---------- art kit core (copied from agent-town-kit.html) ----------\n${rd('kitcore.js')}\n// ---------- 8-bit pixel engine (pixel-art/pixel-engine.js) ----------\n${pe}\n${zk ? '// ---------- zone elements (zonekit/zone-elements.js) ----------\n' + zk + '\n' : ''}${rd('world.js')}\n${rd('app.js')}\n})();`;
 if (/<\/script/i.test(script)) throw new Error('script contains a closing script tag');
 const html = `<title>Agent Town World Map</title>
 <meta name="claude:viewport-fit-sides" content="cover">

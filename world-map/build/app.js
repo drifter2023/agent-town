@@ -3,20 +3,82 @@
 const W = World, $ = id => document.getElementById(id);
 const stage = $('stage'), cv = $('map'), ctx = cv.getContext('2d'), mini = $('mini'), mctx = mini.getContext('2d'), statusEl = $('status');
 const WX0 = -W.ROWS * 32 - 64, WX1 = W.COLS * 32 + 64, WY0 = -340, WY1 = (W.COLS + W.ROWS) * 16 + 64, WW = WX1 - WX0, WH = WY1 - WY0;
-const T = 512, LEVELS = [.25, .5, 1, 2], BS = .125, ZMAX = 2;
-const store = { get(k, d) { try { const v = localStorage.getItem('atwm-' + k); return v == null ? d : v === '1'; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('atwm-' + k, v ? '1' : '0'); } catch (e) { /* storage may be blocked */ } } };
-const opt = { labels: store.get('labels', true), grid: store.get('grid', false), cartoon: store.get('cartoon', true) };
-OUT = opt.cartoon;
+const T = 512, LEVELS = [.25, .5, 1, 2], PIXEL_LEVELS = [.25, .5], BS = .125, ZMAX = 2;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('atwm-' + k); return v == null ? d : v === '1'; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('atwm-' + k, v ? '1' : '0'); } catch (e) { /* storage may be blocked */ } },
+  getStr(k, d) { try { const v = localStorage.getItem('atwm-' + k); return v == null ? d : v; } catch (e) { return d; } },
+  setStr(k, v) { try { localStorage.setItem('atwm-' + k, v); } catch (e) { /* storage may be blocked */ } },
+};
+const _savedStyle = store.getStr('style', null);
+const _initStyle = (_savedStyle === 'cartoon' || _savedStyle === 'clean' || _savedStyle === 'pixel') ? _savedStyle : (store.get('cartoon', true) ? 'cartoon' : 'clean');
+const opt = { labels: store.get('labels', true), grid: store.get('grid', false), style: _initStyle };
+OUT = opt.style !== 'clean';
+const _origResident = resident;
+resident = function (c, o, cx, cy) {
+  if (c && c._isPixelCtx && window.PixelArt) {
+    const t = c.getTransform ? c.getTransform() : null;
+    const sc = (t && isFinite(t.a)) ? Math.sqrt(Math.abs(t.a * t.d - t.b * t.c)) : 0.5;
+    if (sc >= 0.45) { window.PixelArt.drawResident8Bit(c, o, cx, cy, 0.5); return; }
+    const pal = c.getPalette ? c.getPalette() : window.PixelArt.PALETTES.nes;
+    const sprite = window.PixelArt.buildResidentSprite8Bit(o, pal, 0.5);
+    const px = Math.round(t.a * cx + t.c * cy + t.e), py = Math.round(t.b * cx + t.d * cy + t.f);
+    const buf = c.getBuffer(), Wp = c.width, Hp = c.height, g = sprite.grid, ratio = sc / 0.5;
+    const dstW = Math.max(1, Math.round(g.w * ratio)), dstH = Math.max(1, Math.round(g.h * ratio));
+    const x0 = px - Math.round(sprite.anchorX * ratio), y0 = py - Math.round(sprite.anchorY * ratio);
+    for (let dy = 0; dy < dstH; dy++) {
+      const sy = y0 + dy; if (sy < 0 || sy >= Hp) continue;
+      const gy = Math.min(g.h - 1, Math.floor(dy / ratio));
+      for (let dx = 0; dx < dstW; dx++) {
+        const sx = x0 + dx; if (sx < 0 || sx >= Wp) continue;
+        const col = g.cells[gy * g.w + Math.min(g.w - 1, Math.floor(dx / ratio))];
+        if (!col) continue;
+        const idx = (sy * Wp + sx) << 2;
+        buf[idx] = col[0]; buf[idx + 1] = col[1]; buf[idx + 2] = col[2]; buf[idx + 3] = 255;
+      }
+    }
+    return;
+  }
+  _origResident(c, o, cx, cy);
+};
 const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 let dpr = 1, vw = 300, vh = 300, zmin = .03, view = { x: (WX0 + WX1) / 2, y: (WY0 + WY1) / 2, z: .1 }, colors = {}, sel = null, dirty = true, moving = 0, hoverTile = null;
 
 // --- base layer: the whole map at 1/8 scale; flat first, then detailed in idle slices. Also feeds the minimap.
 const base = document.createElement('canvas'); base.width = Math.ceil(WW * BS); base.height = Math.ceil(WH * BS); const bctx = base.getContext('2d');
 let basePieces = [], baseTotal = 0;
-function baseFlat() { bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.clearRect(0, 0, base.width, base.height); bctx.setTransform(BS, 0, 0, BS, -WX0 * BS, -WY0 * BS); W.render(bctx, WX0, WY0, WX1, WY1, 2);
-  basePieces = []; const nx = 8, ny = 5; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) basePieces.push([WX0 + WW * i / nx, WY0 + WH * j / ny, WX0 + WW * (i + 1) / nx, WY0 + WH * (j + 1) / ny]);
-  const cx = view.x, cy = view.y; basePieces.sort((a, b) => Math.hypot((a[0] + a[2]) / 2 - cx, (a[1] + a[3]) / 2 - cy) - Math.hypot((b[0] + b[2]) / 2 - cx, (b[1] + b[3]) / 2 - cy)); baseTotal = basePieces.length; }
-function basePiece() { const p = basePieces.shift(); if (!p) return; bctx.save(); bctx.setTransform(BS, 0, 0, BS, -WX0 * BS, -WY0 * BS); bctx.beginPath(); bctx.rect(p[0], p[1], p[2] - p[0], p[3] - p[1]); bctx.clip(); W.render(bctx, p[0], p[1], p[2], p[3], 1); bctx.restore(); }
+function baseFlat() {
+  bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.clearRect(0, 0, base.width, base.height);
+  if (opt.style === 'pixel' && window.PixelArt) {
+    const pctx = window.PixelArt.createPixelCtx(base.width, base.height, { palette: 'nes', dither: false, outline: false });
+    pctx.setTransform(BS, 0, 0, BS, -WX0 * BS, -WY0 * BS);
+    W.render(pctx, WX0, WY0, WX1, WY1, 2);
+    pctx.blitTo(base, 1);
+  } else {
+    bctx.setTransform(BS, 0, 0, BS, -WX0 * BS, -WY0 * BS);
+    W.render(bctx, WX0, WY0, WX1, WY1, 2);
+  }
+  basePieces = []; const nx = 8, ny = 5;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const px0 = Math.round(base.width * i / nx), px1 = Math.round(base.width * (i + 1) / nx);
+    const py0 = Math.round(base.height * j / ny), py1 = Math.round(base.height * (j + 1) / ny);
+    basePieces.push([WX0 + px0 / BS, WY0 + py0 / BS, WX0 + px1 / BS, WY0 + py1 / BS, px0, py0, px1, py1]);
+  }
+  const cx = view.x, cy = view.y; basePieces.sort((a, b) => Math.hypot((a[0] + a[2]) / 2 - cx, (a[1] + a[3]) / 2 - cy) - Math.hypot((b[0] + b[2]) / 2 - cx, (b[1] + b[3]) / 2 - cy)); baseTotal = basePieces.length;
+}
+function basePiece() {
+  const p = basePieces.shift(); if (!p) return;
+  if (opt.style === 'pixel' && window.PixelArt) {
+    const px0 = p[4], py0 = p[5], pw = p[6] - px0, ph = p[7] - py0;
+    if (pw <= 0 || ph <= 0) return;
+    const pctx = window.PixelArt.createPixelCtx(pw, ph, { palette: 'nes', dither: true, outline: true });
+    pctx.setTransform(BS, 0, 0, BS, -WX0 * BS - px0, -WY0 * BS - py0);
+    W.render(pctx, p[0], p[1], p[2], p[3], 1);
+    const img = bctx.createImageData(pw, ph); img.data.set(pctx.getBuffer()); bctx.putImageData(img, px0, py0);
+    return;
+  }
+  bctx.save(); bctx.setTransform(BS, 0, 0, BS, -WX0 * BS, -WY0 * BS); bctx.beginPath(); bctx.rect(p[0], p[1], p[2] - p[0], p[3] - p[1]); bctx.clip(); W.render(bctx, p[0], p[1], p[2], p[3], 1); bctx.restore();
+}
 
 // --- raster tiles
 const cache = new Map(), pool = []; let wanted = [], cap = 60;
@@ -24,7 +86,15 @@ const EMPTY = 1;
 function isEmpty(x0, y0, x1, y1) { const c = [[x0 - 40, y0 - 20], [x1 + 40, y0 - 20], [x0 - 40, y1 + 340], [x1 + 40, y1 + 340]].map(([sx, sy]) => [sx / 64 + sy / 32, sy / 32 - sx / 64]);
   return c.every(p => p[0] < 0) || c.every(p => p[1] < 0) || c.every(p => p[0] > W.COLS) || c.every(p => p[1] > W.ROWS); }
 function makeTile(L, i, j) { const s = T / L, x0 = WX0 + i * s, y0 = WY0 + j * s; if (isEmpty(x0, y0, x0 + s, y0 + s)) return EMPTY;
-  const c = pool.pop() || document.createElement('canvas'); if (c.width !== T) { c.width = T; c.height = T; } const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, T, T); g.setTransform(L, 0, 0, L, -x0 * L, -y0 * L);
+  const c = pool.pop() || document.createElement('canvas'); if (c.width !== T) { c.width = T; c.height = T; }
+  if (opt.style === 'pixel' && window.PixelArt) {
+    const pctx = window.PixelArt.createPixelCtx(T, T, { palette: 'nes', dither: true, outline: true });
+    pctx.setTransform(L, 0, 0, L, -x0 * L, -y0 * L);
+    W.render(pctx, x0, y0, x0 + s, y0 + s, L <= .25 ? 1 : 0);
+    pctx.blitTo(c, 1);
+    return c;
+  }
+  const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, T, T); g.setTransform(L, 0, 0, L, -x0 * L, -y0 * L);
   W.render(g, x0, y0, x0 + s, y0 + s, L <= .25 ? 1 : 0); return c; }
 function touch(key) { const v = cache.get(key); if (v !== undefined) { cache.delete(key); cache.set(key, v); } return v; }
 function trim() { while (cache.size > cap) { const k = cache.keys().next().value, v = cache.get(k); cache.delete(k); if (v !== EMPTY && pool.length < 12) pool.push(v); } }
@@ -70,11 +140,11 @@ function drawGrid() {
 function drawSel() { if (!sel || !sel.zone) return; const z = sel.zone, p = [tp(z.X, z.Y), tp(z.X + z.W, z.Y), tp(z.X + z.W, z.Y + z.H), tp(z.X, z.Y + z.H)]; ctx.beginPath(); p.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath();
   ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fill(); ctx.lineJoin = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.stroke(); ctx.lineWidth = 2.5; ctx.strokeStyle = colors.sel; ctx.stroke(); }
 function draw() {
-  const k = view.z * dpr, cw = cv.width, chh = cv.height; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = colors.sky; ctx.fillRect(0, 0, cw, chh);
-  const dx = wx => (wx - view.x) * k + cw / 2, dy = wy => (wy - view.y) * k + chh / 2; ctx.imageSmoothingEnabled = true;
+  const k = view.z * dpr, cw = cv.width, chh = cv.height, isPixel = opt.style === 'pixel'; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = colors.sky; ctx.fillRect(0, 0, cw, chh);
+  const dx = wx => (wx - view.x) * k + cw / 2, dy = wy => (wy - view.y) * k + chh / 2; ctx.imageSmoothingEnabled = !isPixel;
   ctx.drawImage(base, dx(WX0), dy(WY0), WW * k, WH * k);
   wanted = [];
-  if (k > BS * 1.25) { const L = LEVELS.find(l => l >= k * .8) || LEVELS[LEVELS.length - 1], s = T / L, x0 = wxAt(0), x1 = wxAt(vw), y0 = wyAt(0), y1 = wyAt(vh);
+  if (k > BS * 1.25) { const lvls = isPixel ? PIXEL_LEVELS : LEVELS, L = lvls.find(l => l >= k * .8) || lvls[lvls.length - 1], s = T / L, x0 = wxAt(0), x1 = wxAt(vw), y0 = wyAt(0), y1 = wyAt(vh);
     const i0 = Math.max(0, Math.floor((x0 - WX0) / s)), i1 = Math.min(Math.ceil(WW / s) - 1, Math.floor((x1 - WX0) / s)), j0 = Math.max(0, Math.floor((y0 - WY0) / s)), j1 = Math.min(Math.ceil(WH / s) - 1, Math.floor((y1 - WY0) / s));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const key = L + ':' + i + ':' + j, t = touch(key), X = Math.round(dx(WX0 + i * s)), Y = Math.round(dy(WY0 + j * s)), X1 = Math.round(dx(WX0 + (i + 1) * s)), Y1 = Math.round(dy(WY0 + (j + 1) * s));
       if (t === EMPTY) continue; if (t) { ctx.drawImage(t, X, Y, X1 - X, Y1 - Y); continue; }
@@ -84,7 +154,7 @@ function draw() {
     wanted.sort((a, b) => a[4] - b[4]); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); if (opt.grid) drawGrid(); drawSel(); if (opt.labels) drawLabels();
   // minimap
-  const mw = mini.width, mh = mini.height; mctx.setTransform(1, 0, 0, 1, 0, 0); mctx.fillStyle = colors.sky; mctx.fillRect(0, 0, mw, mh); mctx.drawImage(base, 0, 0, mw, mh);
+  const mw = mini.width, mh = mini.height; mctx.setTransform(1, 0, 0, 1, 0, 0); mctx.imageSmoothingEnabled = !isPixel; mctx.fillStyle = colors.sky; mctx.fillRect(0, 0, mw, mh); mctx.drawImage(base, 0, 0, mw, mh);
   const rx = (wxAt(0) - WX0) / WW * mw, ry = (wyAt(0) - WY0) / WH * mh, rw = vw / view.z / WW * mw, rh = vh / view.z / WH * mh; mctx.lineWidth = 2 * dpr; mctx.strokeStyle = '#FFFFFF'; mctx.strokeRect(rx, ry, rw, rh); mctx.lineWidth = dpr; mctx.strokeStyle = '#E2564B'; mctx.strokeRect(rx, ry, rw, rh);
   $('zPct').textContent = Math.round(view.z * 100) + '%';
 }
@@ -129,11 +199,11 @@ function fit() { flyTo((WX0 + WX1) / 2, (WY0 + WY1) / 2, fitZoom()); }
 const zoomBtn = f => { const z = Math.max(zmin, Math.min(ZMAX, view.z * f)); flyTo(view.x, view.y, z); };
 $('zIn').addEventListener('click', () => zoomBtn(1.6)); $('zOut').addEventListener('click', () => zoomBtn(1 / 1.6)); $('zFit').addEventListener('click', fit); $('cardX').addEventListener('click', () => select(null));
 const press = (id, v) => $(id).setAttribute('aria-pressed', String(v));
-function syncButtons() { press('tLabels', opt.labels); press('tGrid', opt.grid); press('stCartoon', opt.cartoon); press('stClean', !opt.cartoon); }
+function syncButtons() { press('tLabels', opt.labels); press('tGrid', opt.grid); press('stCartoon', opt.style === 'cartoon'); press('stClean', opt.style === 'clean'); press('stPixel', opt.style === 'pixel'); stage.classList.toggle('pixel', opt.style === 'pixel'); }
 $('tLabels').addEventListener('click', () => { opt.labels = !opt.labels; store.set('labels', opt.labels); syncButtons(); dirty = true; });
 $('tGrid').addEventListener('click', () => { opt.grid = !opt.grid; store.set('grid', opt.grid); syncButtons(); dirty = true; });
-function setStyle(cartoon) { if (opt.cartoon === cartoon) return; opt.cartoon = cartoon; OUT = cartoon; store.set('cartoon', cartoon); syncButtons(); clearTiles(); baseFlat(); dirty = true; }
-$('stCartoon').addEventListener('click', () => setStyle(true)); $('stClean').addEventListener('click', () => setStyle(false));
+function setStyle(style) { if (opt.style === style) return; opt.style = style; OUT = style !== 'clean'; store.setStr('style', style); store.set('cartoon', style === 'cartoon'); syncButtons(); clearTiles(); baseFlat(); dirty = true; }
+$('stCartoon').addEventListener('click', () => setStyle('cartoon')); $('stClean').addEventListener('click', () => setStyle('clean')); $('stPixel').addEventListener('click', () => setStyle('pixel'));
 
 // --- start
 readColors(); syncButtons(); resize(); view.x = (WX0 + WX1) / 2; view.y = (WY0 + WY1) / 2; view.z = fitZoom(); baseFlat(); draw(); requestAnimationFrame(frame);

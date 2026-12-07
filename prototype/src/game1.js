@@ -2,8 +2,8 @@
 // =====================================================================
 // Agent Town prototype v2: world, senses, routine brain, AI brain, owner layer
 // =====================================================================
-const COLS = 26, ROWS = 20;
-const CFG = { realMsPerMin: 12500, aiHourCap: 8, aiRealMinCap: 6, autoGapMs: 15000, aiTimeoutMs: 15000, colorMs: 15 * 60000, pingMs: 10 * 60000, talkCap: 6, walk: 5 };
+const W = World, COLS = W.COLS, ROWS = W.ROWS;
+const CFG = { realMsPerMin: 12500, aiHourCap: 8, aiRealMinCap: 6, autoGapMs: 15000, aiTimeoutMs: 15000, colorMs: 15 * 60000, pingMs: 10 * 60000, talkCap: 6, walk: 9 };
 const KEY = 'agent-town-proto-v2';
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -14,77 +14,124 @@ function fmtTime(m, lang) { m = ((Math.floor(m) % 1440) + 1440) % 1440; const h 
 const dayOfTick = t => Math.floor(t / 1440) + 1;
 const stamp = (tk, lang) => t('time.stamp', { day: dayOfTick(tk), time: fmtTime(tk, lang) }, lang);
 
-// ---------- map ----------
-const tiles = [], solid = [], opaque = [];
+// ---------- map (backed by the 240x168 generated World) ----------
+const solid = [], opaque = [], TILE_COST = new Float32Array(COLS * ROWS);
 const HOMES = {
-  h1: { x: 1 }, h2: { x: 4, mod: { wall: '#DDEBFA', roof: '#5B7B9A', door: '#41629A' } }, h3: { x: 7, kind: 'apartments' },
-  h4: { x: 10, mod: { wall: '#FFF3D6', roof: '#8C6A4A', door: '#4E8A5C' } }, h5: { x: 13, mod: { wall: '#ECE0F8', roof: '#9A7CCB', door: '#6B4C34' } },
-  h6: { x: 16, mod: { wall: '#DDF0E6', roof: '#5E8C6A', door: '#7A5236' } }, h7: { x: 19, mod: { wall: '#FFD9C9', roof: '#BE7C4E', door: '#8E5A3A' } },
+  h1: { spots: [[101, 105], [100, 105], [102, 105]], lab: [101, 103.5, 48] }, // Mei's house lot (99,102)
+  h2: { spots: [[101, 111], [100, 111], [102, 111]], lab: [101, 109.5, 48] }, // Tom's house lot (99,108)
+  h3: { spots: [[99, 83], [100, 83], [98, 83]], lab: [100, 81.5, 96], apt: 1 }, // Maple Apartments (87,69)
+  h4: { spots: [[106, 89], [105, 89], [107, 89]], lab: [106, 87.5, 48] }, // Old Town Houses near School (87,87)
+  h5: { spots: [[94, 104], [93, 104], [95, 104]], lab: [94, 102.5, 48] }, // Garden Houses — Walt (87,102)
+  h6: { spots: [[97, 113], [96, 113], [98, 113]], lab: [97, 111.5, 48] }, // Garden Houses — Hana (87,102)
+  h7: { spots: [[114, 122], [115, 122], [113, 122]], lab: [115, 120.5, 48] }, // South Houses — Mochi (111,120)
 };
-const SHOPS = [['cafe', 'cafe', 1, 5], ['grocery', 'supermarket', 5, 5], ['school', 'school', 10, 5], ['clinic', 'clinic', 15, 5]];
-const PROPS = [ // x, y, kind, blocks walking
-  [0, 4, 'streetlight'], [6, 4, 'streetlight'], [13, 4, 'streetlight'], [19, 4, 'streetlight'], [25, 4, 'streetlight'], [22, 2, 'bench'], [24, 2, 'busstop', 1], [23, 4, 'postbox', 1],
-  [0, 7, 'cafetable', 1], [3, 7, 'cafetable', 1], [8, 7, 'fruitstand', 1], [13, 7, 'noticeboard', 1], [17, 7, 'bench', 1], [18, 7, 'recycling', 1],
-  [13, 10, 'fountain', 1], [16, 9, 'swing', 1], [17, 11, 'slide', 1], [11, 9, 'bench', 1], [15, 12, 'bench', 1], [10, 14, 'signpost', 1],
-  [3, 15, 'beachumbrella', 1], [4, 15, 'deckchair', 1], [10, 15, 'lifeguard', 1], [15, 15, 'crate', 1], [9, 18, 'boat'], [20, 19, 'buoy'], [17, 16, 'beachumbrella', 1], [23, 9, 'campfire', 1], [24, 10, 'tent', 1],
-];
-const PLANTS = [ // x, y, kind (trees and bushes block walking)
-  [22, 0, 'tree-round'], [23, 1, 'bush'], [24, 0, 'tree-pine'], [25, 1, 'tree-blossom'], [0, 0, 'bush'], [3, 0, 'flowerbed'], [6, 1, 'bush'], [12, 1, 'flowerbed'], [15, 0, 'bush'], [18, 1, 'flowerbed'],
-  [4, 5, 'tree-blossom'], [9, 5, 'tree-round'], [14, 5, 'tree-maple'], [18, 5, 'tree-round'],
-  [0, 9, 'tree-round'], [0, 12, 'tree-blossom'], [8, 8, 'tree-maple'], [2, 13, 'reeds'], [1, 9, 'bush'],
-  [11, 11, 'flowerbed'], [15, 9, 'flowerbed'], [18, 9, 'tree-round'], [18, 13, 'tree-blossom'], [10, 8, 'tree-round'], [12, 14, 'bush'], [16, 14, 'tree-round'],
-  [21, 7, 'tree-pine'], [24, 6, 'tree-pine'], [25, 9, 'tree-round'], [20, 10, 'tree-pine'], [23, 12, 'tree-pine'], [25, 12, 'tree-maple'], [22, 5, 'tree-round'], [22, 11, 'mushrooms'], [21, 13, 'bamboo'], [25, 14, 'rock'],
-  [7, 15, 'palm'], [19, 15, 'palm'], [1, 16, 'palm'], [24, 16, 'rock'], [12, 15, 'bush'],
-];
 function buildMap() {
+  const WATER_K = new Set(['water', 'lake', 'shallow', 'deep']);
+  const FAST_K = new Set(['sidewalk', 'crosswalk', 'crosswalk-y', 'plaza', 'gravel', 'boardwalk', 'bridge', 'bridge-y', 'walk', 'dirt']);
+  const ROAD_K = new Set(['road-x', 'road-y', 'junction', 'manhole', 'farmland', 'wheat', 'dune', 'desert', 'rock', 'rockp', 'snow']);
+  const RAIL_K = new Set(['rail-x', 'xing']);
+  const BLOCK_NAT = new Set(['tree-round', 'tree-pine', 'tree-snowpine', 'tree-blossom', 'tree-maple', 'palm', 'bush', 'hedge', 'cactus', 'rock', 'bamboo']);
+  const PASS_PROP = new Set(['streetlight', 'hydrant', 'cone', 'signpost', 'sandwich']);
+  const PASS_CUS = new Set(['kite', 'windsock']);
+  const PASS_ZK = new Set(['stepping-stones', 'flag-plaza', 'street-arch', 'flower-arch', 'school-gate', 'recovery-garden', 'garden', 'basketball-court', 'sandbox', 'sunflowers', 'corn', 'pumpkins', 'survey-stakes', 'trail-sign', 'crossing-gate', 'picket-fence']);
   for (let y = 0; y < ROWS; y++) {
-    tiles[y] = []; solid[y] = []; opaque[y] = [];
+    solid[y] = new Uint8Array(COLS);
+    opaque[y] = new Uint8Array(COLS);
     for (let x = 0; x < COLS; x++) {
-      let k = ((x * 7 + y * 13) % 11 === 0) ? 'meadow' : 'grass';
-      if (y === 2 || y === 4) k = 'sidewalk';
-      if (y === 3) k = (x === 3 || x === 12 || x === 21) ? 'crosswalk' : x === 17 ? 'manhole' : 'road-x';
-      if ((y === 5 || y === 6) && x <= 17) k = 'grass';
-      if (y === 7 && x <= 18) k = 'plaza';
-      if (x >= 20 && y >= 5 && y <= 14) k = 'forest';
-      if (y === 13 && x >= 1 && x <= 18) k = 'path';
-      if (x === 9 && y >= 8 && y <= 14) k = 'path';
-      if (x >= 3 && x <= 7 && y >= 9 && y <= 11 && !(x === 3 && y === 9) && !(x === 7 && y === 11)) k = (x === 4 && y === 10) || (x === 6 && y === 9) ? 'lily' : 'water';
-      if (y === 15 || y === 16) k = 'sand';
-      if (y === 17) k = 'beach'; if (y === 18) k = 'shallow'; if (y === 19) k = 'deep';
-      if (x === 14 && y >= 15) k = 'boardwalk';
-      tiles[y][x] = k; solid[y][x] = ['water', 'lily', 'shallow', 'deep'].includes(k); opaque[y][x] = false;
+      const idx = y * COLS + x, k = W.KN[W.G[idx]];
+      solid[y][x] = WATER_K.has(k) ? 1 : 0;
+      TILE_COST[idx] = FAST_K.has(k) ? 1.0 : RAIL_K.has(k) ? 2.2 : ROAD_K.has(k) ? 1.55 : 1.35;
     }
   }
-  const block = (x, y, w, h) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { solid[j][i] = true; opaque[j][i] = true; } };
-  for (const id in HOMES) block(HOMES[id].x, 0, 2, 2);
-  SHOPS.forEach(([, kind, x, y]) => block(x, y, kind === 'cafe' || kind === 'clinic' ? 2 : 3, 2));
-  block(22, 15, 1, 1);
-  PROPS.forEach(([x, y, , s]) => { if (s) solid[y][x] = true; });
-  PLANTS.forEach(([x, y, k]) => { if (k.startsWith('tree') || k === 'bush' || k === 'palm' || k === 'rock' || k === 'bamboo') solid[y][x] = true; });
+  const mark = (arr, x, y, w, h) => {
+    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++)
+      if (i >= 0 && j >= 0 && i < COLS && j < ROWS) arr[j][i] = 1;
+  };
+  for (const o of W.OBJ) {
+    if (o.t === 'r' || o.t === 'a') continue;
+    if (o.t === 'b') { mark(solid, o.x, o.y, o.w, o.h); mark(opaque, o.x, o.y, o.w, o.h); }
+    else if (o.t === 'n') { if (BLOCK_NAT.has(o.k)) mark(solid, o.x, o.y, o.w, o.h); }
+    else if (o.t === 'p') { if (!PASS_PROP.has(o.k)) mark(solid, o.x, o.y, o.w, o.h); }
+    else if (o.t === 'c') { if (!PASS_CUS.has(o.f)) mark(solid, o.x, o.y, o.w, o.h); }
+    else if (o.t === 'z') { if (!PASS_ZK.has(o.id)) mark(solid, o.x, o.y, o.w, o.h); }
+  }
 }
 buildMap();
 const walkable = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS && !solid[y][x];
 
 // name and label are the English words the AI sees; the player sees t('pl.*'), t('lab.*') and t('at.*')
 const PLACES = {
-  cafe: { name: 'the cafe', label: 'Cafe', keys: ['cafe', 'café', 'coffee shop', '咖啡馆', '咖啡店', '咖啡厅'], spots: [[1, 8], [2, 8], [0, 8], [3, 8], [4, 8]], lab: [2, 7, 78] },
-  grocery: { name: 'the grocery shop', label: 'Grocery shop', keys: ['grocery', 'shop', 'market', 'store', '杂货店', '商店', '超市', '小卖部'], spots: [[7, 8], [5, 8], [6, 8], [7, 7]], lab: [6.5, 7, 80] },
-  school: { name: 'the school', label: 'School', keys: ['school', '学校'], spots: [[12, 7], [12, 8], [11, 8], [10, 8]], lab: [11.5, 7, 118] },
-  clinic: { name: 'the clinic', label: 'Clinic', keys: ['clinic', 'doctor', 'nurse', '诊所', '医生', '护士'], spots: [[16, 7], [16, 8], [15, 8]], lab: [16, 7, 86] },
-  park: { name: 'the park', label: 'Park', keys: ['park', 'swing', 'playground', 'fountain', '公园', '秋千', '游乐场', '喷泉'], spots: [[12, 10], [14, 10], [13, 11], [11, 10], [15, 11], [16, 10], [14, 12], [16, 12]], lab: [14, 11.5, 44] },
-  pond: { name: 'the pond', label: 'Pond', keys: ['pond', 'lake', '池塘', '湖'], spots: [[2, 10], [5, 12], [8, 10], [5, 8], [8, 9], [3, 12]], lab: [5.5, 10.5, 8] },
-  beach: { name: 'the beach', label: 'Beach', keys: ['beach', 'sea', 'seaside', 'ocean', 'shore', '海滩', '海边', '沙滩', '大海', '看海'], spots: [[5, 16], [6, 16], [9, 16], [12, 16], [16, 15], [18, 16], [14, 17], [2, 16]], lab: [9, 17, 4] },
-  grove: { name: 'the grove', label: 'Grove', keys: ['grove', 'forest', 'woods', '小树林', '树林', '森林'], spots: [[22, 9], [23, 10], [21, 12], [24, 8], [22, 8]], lab: [23, 10.5, 70] },
+  cafe: { name: 'Downtown Café', label: 'Downtown Café', keys: ['cafe', 'café', 'coffee shop', 'coffee', '咖啡馆', '咖啡店', '咖啡厅'], spots: [[129, 89], [130, 89], [132, 89], [129, 90], [130, 90], [131, 90]], lab: [131, 88, 68] },
+  grocery: { name: 'Downtown Market', label: 'Downtown Market', keys: ['grocery', 'supermarket', 'shop', 'store', '杂货店', '超市', '商店', '小卖部'], spots: [[117, 89], [118, 89], [119, 89], [116, 89], [120, 89], [117, 90]], lab: [118.5, 88, 72] },
+  school: { name: 'the school', label: 'School', keys: ['school', '学校'], spots: [[112, 72], [113, 72], [114, 72], [111, 72], [113, 73], [114, 73]], lab: [113.5, 71, 86] },
+  clinic: { name: 'the clinic', label: 'Clinic', keys: ['clinic', 'doctor', 'nurse', 'hospital', '诊所', '医院', '医生', '护士'], spots: [[148, 104], [147, 104], [150, 104], [148, 105], [149, 105]], lab: [149, 103, 68] },
+  park: { name: 'Central Park', label: 'Central Park', keys: ['central park', 'park', 'swing', 'playground', 'fountain', '中央公园', '公园', '秋千', '游乐场', '喷泉'], spots: [[121, 103], [121, 104], [121, 105], [114, 109], [128, 109], [121, 114], [121, 115], [122, 113]], lab: [121, 104, 34] },
+  pond: { name: 'Central Park Pond', label: 'Park Pond', keys: ['pond', 'park pond', '池塘', '水塘'], spots: [[118, 106], [121, 106], [124, 106], [117, 107], [126, 108], [116, 109], [127, 109], [118, 112]], lab: [121, 109, 10] },
+  beach: { name: 'Sunny Beach', label: 'Sunny Beach', keys: ['sunny beach', 'beach', 'sea', 'seaside', 'ocean', 'shore', '阳光海滩', '海滩', '海边', '沙滩', '大海', '看海'], spots: [[201, 78], [202, 81], [206, 83], [204, 86], [206, 88], [207, 90], [205, 93], [204, 96]], lab: [204, 86, 12] },
+  grove: { name: 'Lakeside Grove', label: 'Lakeside Grove', keys: ['lakeside grove', 'whisper woods', 'grove', 'forest', 'woods', '湖畔树林', '小树林', '树林', '森林'], spots: [[89, 39], [97, 41], [88, 44], [97, 46], [92, 49], [98, 51], [96, 36]], lab: [93, 44, 52] },
+  townhall: { name: 'Town Hall', label: 'Town Hall', keys: ['town hall', 'townhall', 'city hall', '市政厅', '镇公所'], spots: [[138, 90], [139, 90], [137, 90], [140, 90], [138, 91], [139, 91]], lab: [139.5, 89, 86] },
+  post: { name: 'the Post Office', label: 'Post Office', keys: ['post office', 'post', 'mail', '邮局', '邮政'], spots: [[146, 89], [147, 89], [145, 89], [146, 90], [147, 90]], lab: [147, 88, 66] },
+  bakery: { name: 'Downtown Bakery', label: 'Bakery', keys: ['downtown bakery', 'bakery', 'bread', 'pastry', '面包店', '烘焙店', '面包房'], spots: [[124, 89], [125, 89], [123, 89], [126, 89], [125, 90]], lab: [125, 88, 68] },
+  library: { name: 'the Library', label: 'Library', keys: ['library', 'books', 'bookshop', 'read', '图书馆', '书店'], spots: [[126, 72], [127, 72], [128, 72], [125, 72], [127, 73], [128, 73]], lab: [127.5, 71, 80] },
+  market: { name: 'Market Square', label: 'Market Square', keys: ['market square', 'square', 'plaza', 'stalls', '集市广场', '市场广场', '集市', '广场'], spots: [[138, 104], [139, 104], [141, 104], [142, 104], [144, 104], [140, 104]], lab: [141, 108, 22] },
+  harbor: { name: 'the Harbor', label: 'Harbor', keys: ['harbor', 'harbour', 'port', 'pier', 'dock', 'lighthouse', '港口', '码头', '灯塔'], spots: [[203, 105], [206, 108], [203, 110], [206, 111], [209, 112], [209, 115], [216, 108]], lab: [205, 111, 44] },
+  station: { name: 'the Train Station', label: 'Train Station', keys: ['train station', 'station', 'train', 'railway', '火车站', '车站', '铁路'], spots: [[142, 147], [143, 147], [144, 147], [145, 147], [141, 138], [144, 138]], lab: [144, 145, 72] },
+  sports: { name: 'the Sports Field', label: 'Sports Field', keys: ['sports field', 'sports', 'stadium', 'pitch', 'football', 'soccer', 'track', '运动场', '足球场', '球场', '操场'], spots: [[87, 122], [88, 122], [89, 122], [90, 120], [91, 120], [94, 120]], lab: [97, 127, 22] },
+  lakeside: { name: 'Lakeside Park', label: 'Lakeside Park', keys: ['lakeside park', 'mirror lake', 'lakeside', 'lake', 'jetty', '湖畔公园', '镜湖', '湖边', '湖'], spots: [[126, 57], [126, 58], [126, 59], [115, 61], [118, 61], [120, 61], [112, 61]], lab: [121, 61, 24] },
 };
 const PLACE_IDS = Object.keys(PLACES);
-const WORKSPOTS = { cafe: [[1, 7], [2, 7]], grocery: [[5, 7], [6, 7]], school: [[10, 7], [11, 7]], student: [[12, 7], [12, 8]], clinic: [[15, 7]], pond: [[2, 10], [2, 11]], park: [[11, 12], [14, 9]], round: [[4, 7], [9, 7], [14, 7], [17, 8], [10, 4], [4, 4], [16, 4]] };
+const PLACE_KEYS = PLACE_IDS.flatMap(id => PLACES[id].keys.map(k => [k, id])).sort((a, b) => b[0].length - a[0].length);
+const WORKSPOTS = {
+  cafe: [[130, 89], [129, 89], [131, 90]],
+  grocery: [[117, 89], [118, 89], [119, 89]],
+  school: [[112, 72], [113, 72]],
+  student: [[114, 72], [113, 73]],
+  clinic: [[148, 104], [147, 104]],
+  pond: [[117, 107], [118, 106], [116, 109]],
+  park: [[121, 104], [121, 113], [114, 109]],
+  round: [[146, 89], [138, 90], [130, 90], [118, 90], [106, 99], [121, 102], [139, 104], [148, 104]],
+};
+const ZONE_REGION = {
+  'Market Square': 'market', 'School': 'school', 'Clinic': 'clinic', 'Town Hall': 'townhall', 'Post Office': 'post',
+  'Library': 'library', 'Harbor': 'harbor', 'Train Station': 'station', 'Sports Field': 'sports', 'Lakeside Park': 'lakeside',
+  'Maple Apartments': 'maple_apts', 'Old Town Houses': 'old_town', 'Garden Houses': 'garden_houses', 'House lot': 'home',
+  'Bayview Apartments': 'bayview', 'South Houses': 'south_houses', 'Harbor Row Houses': 'harbor_row', 'Seaside Villas': 'seaside_villas',
+  'Farm Village': 'farm_village', 'Harbor Street Shops': 'harbor_shops', 'Office Block': 'office_block', 'Station Shops': 'station_shops',
+  'Lakeview College': 'college', 'Hospital': 'hospital', 'Police': 'police', 'Fire Station': 'fire_station', 'Bus Depot': 'bus_depot',
+  'Solar Field': 'solar_field', 'Wind Farm': 'wind_farm', 'Water Works': 'water_works', 'Waste and Recycling': 'recycling',
+  'Airfield': 'airfield', 'Campground': 'campground', 'Cemetery': 'cemetery', 'Workshops': 'workshops', 'Factory': 'factory',
+};
 function regionOf(x, y) {
-  if (y <= 4) return 'street';
-  if (y <= 7) return x <= 3 ? 'cafe' : x <= 8 ? 'grocery' : x <= 13 ? 'school' : x <= 18 ? 'clinic' : 'grove';
-  if (y <= 14) return x >= 19 ? 'grove' : x <= 8 ? 'pond' : 'park';
-  return 'beach';
+  x = clamp(Math.floor(x), 0, COLS - 1); y = clamp(Math.floor(y), 0, ROWS - 1);
+  const idx = y * COLS + x, zi = W.ZN[idx];
+  if (zi >= 0) {
+    const lbl = W.zones[zi].label;
+    if (lbl === 'Downtown Shops') {
+      if (x >= 128 && y <= 92) return 'cafe';
+      if (x >= 123 && x <= 126 && y <= 92) return 'bakery';
+      if (x >= 116 && x <= 120 && y <= 92) return 'grocery';
+      return 'downtown';
+    }
+    if (lbl === 'Central Park') {
+      return ((x - 121) / 5.5) ** 2 + ((y - 109) / 3.8) ** 2 <= 1.25 ? 'pond' : 'park';
+    }
+    return ZONE_REGION[lbl] || 'town';
+  }
+  const r = W.REG[idx];
+  if (r === 16 || r === 18) return 'street';
+  if (r === 5) return 'beach';
+  if (r >= 7 && r <= 10) return 'grove';
+  if (r === 2) return 'lakeside';
+  if (r === 3) return 'river';
+  if (r === 1) return 'mountains';
+  if (r === 6) return 'desert';
+  if (r === 15) return 'oasis';
+  if (r === 11 || r === 12) return 'farmland';
+  if (r === 13 || r === 14) return 'hills';
+  if (r === 17) return 'station';
+  return 'town';
 }
-const knownRegion = id => (id === 'street' || id === 'home' || PLACES[id] ? id : 'town');
+const knownRegion = id => (STR.en['pl.' + id] ? id : 'town');
 const regionName = (id, lang) => t('pl.' + knownRegion(id), null, lang);
 const atText = (id, lang) => t('at.' + knownRegion(id), null, lang);
 
@@ -95,7 +142,7 @@ const DEFS = [
     pers: { social: .45, thrifty: .8, ambitious: .7, adventurous: .3, agree: .75 }, home: 'h1', job: { place: 'cafe', spots: 'cafe', role: 'baker', from: 7, to: 14, wage: 11 }, wake: 360, bed: 1320 },
   { id: 'biscuit', name: 'Biscuit', starter: 1, look: { species: 'dog', fur: 'Cream', pattern: 'Patch', outfit: 'T-shirt', color: 'Navy', acc: 'Cap' }, kind: 'a shiba dog who carries the mail', species: 'Shiba dog', desc: 'a small dog in a navy mail cap',
     bio: 'Cheerful, nosy and always on the move. Carries the mail around town and hears everything.', voice: 'bouncy and eager', hi: 'Hi hi hi!', tics: ['I smelled fresh bread three streets away!', 'So many letters today. I love letters.'],
-    pers: { social: .9, thrifty: .3, ambitious: .4, adventurous: .8, agree: .8 }, home: 'h3', job: { place: 'street', spots: 'round', role: 'mail carrier', from: 8, to: 14, wage: 9 }, wake: 350, bed: 1300, hear: 14 },
+    pers: { social: .9, thrifty: .3, ambitious: .4, adventurous: .8, agree: .8 }, home: 'h3', job: { place: 'post', spots: 'round', role: 'mail carrier', from: 8, to: 14, wage: 9 }, wake: 350, bed: 1300, hear: 14 },
   { id: 'mochi', name: 'Mochi', starter: 1, look: { species: 'cat', outfit: 'Sweater', color: 'Rose', acc: 'Bell collar' }, kind: 'a cat who works at the grocery shop', species: 'Cat', desc: 'a ginger cat in a rose sweater',
     bio: 'Calm, proud and curious at night. Minds the grocery till and naps whenever nobody is looking.', voice: 'dry and unhurried', hi: 'Mm. Hello.', tics: ['I was having a perfectly good nap.', 'The sunny spot by the till is mine.'],
     pers: { social: .35, thrifty: .5, ambitious: .3, adventurous: .6, agree: .4 }, home: 'h7', job: { place: 'grocery', spots: 'grocery', role: 'clerk', from: 10, to: 17, wage: 9 }, wake: 420, bed: 1380, night: 1 },
@@ -131,15 +178,15 @@ DEFS.forEach(d => { // persona text for the string table: English from DEFS abov
 // the name shown to the player: a name the player chose stays as typed, a default name follows the language
 function dispName(id, lang) { const d = DEF[id], r = S && S.res[id]; if (!d) return String(id); if (r && r.name !== d.name) return r.name; return (lang || LANG) === 'zh' ? d.zh : d.name; }
 const AI_EXTRA = ['tom', 'hana', 'hoot']; // besides the player's resident
-const homeSpots = d => { const x = HOMES[d.home].x; return [[x, 2], [x + 1, 2], [x + 2, 2]]; };
+const homeSpots = d => HOMES[d.home].spots;
 
 // ---------- state ----------
 let S = null, FF = false, uiDirty = true;
 function rnd() { let t = (S.rng = (S.rng + 0x6D2B79F5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
 const pickR = a => a[Math.floor(rnd() * a.length)];
 function freshState(meId, name) {
-  const s = { v: 2, rng: 20261111, tick: 360, t: 360, meId, res: {}, convs: [], cseq: 0, pair: {}, wishes: [], wseq: 0, journal: [], jseq: 0, thoughts: [], diary: [], whisperLog: [], talkLog: [], talkStamps: {},
-    sliders: null, speed: 10, aiOn: true, zoom: 1, rings: false, fseq: 0, seeds: [], ai: { hour: -1, count: 0 }, bond: 0.5, nudge: null, today: { did: [], met: [], acts: [], coins0: 0 }, savedAt: 0 };
+  const s = { v: 2, map: 'world240', rng: 20261111, tick: 360, t: 360, meId, res: {}, convs: [], cseq: 0, pair: {}, wishes: [], wseq: 0, journal: [], jseq: 0, thoughts: [], diary: [], whisperLog: [], talkLog: [], talkStamps: {},
+    sliders: null, speed: 10, aiOn: true, zoom: 0.85, rings: false, fseq: 0, seeds: [], ai: { hour: -1, count: 0 }, bond: 0.5, nudge: null, today: { did: [], met: [], acts: [], coins0: 0 }, savedAt: 0 };
   DEFS.forEach((d, i) => {
     const sp = homeSpots(d)[IDS.filter(o => DEF[o].home === d.home).indexOf(d.id) % 3];
     s.res[d.id] = { id: d.id, name: d.name, x: sp[0], y: sp[1], fx: sp[0], fy: sp[1], path: [], inside: true, needs: { hunger: 58, energy: 86, social: 62, fun: 60 },
@@ -201,7 +248,7 @@ function pushThought(x, ai) { // x: a message from the routine brain, or plain t
   S.thoughts.unshift({ t: S.tick, text, m: isM(x) ? x : undefined, ai: !!ai }); S.thoughts = S.thoughts.slice(0, 30); uiDirty = true;
 }
 const newFact = (msg, about, imp) => ({ id: 'f' + (++S.fseq), text: rv(msg, 'en'), m: isM(msg) ? msg : undefined, about: about || null, imp });
-const OTHER_PLACE = { park: 'beach', beach: 'pond', pond: 'park', cafe: 'grocery', grocery: 'cafe', grove: 'park' };
+const OTHER_PLACE = { park: 'beach', beach: 'pond', pond: 'lakeside', cafe: 'bakery', grocery: 'market', grove: 'park', townhall: 'library', post: 'townhall', bakery: 'cafe', library: 'school', market: 'grocery', harbor: 'beach', station: 'harbor', sports: 'park', lakeside: 'pond' };
 const driftNum = n => { const v = +n; return String(rnd() < 0.5 ? v * 10 : Math.max(1, v + (rnd() < 0.5 ? -1 : 1) * (1 + Math.floor(rnd() * Math.max(2, v / 3))))); };
 function driftText(text) { // retellings drift: a number changes, or a place gets mixed up (plain text, either language)
   if (/\d+/.test(text)) return text.replace(/\d+/, driftNum);
@@ -236,15 +283,59 @@ function witness(r, f) { // an action in the open: everyone with a clear view le
   for (const o of all()) if (o !== r && canSee(o, r)) learnFact(o, f, 0, null);
 }
 
-// ---------- geometry: paths, sight, hearing ----------
+// ---------- geometry: weighted A* paths (Int32Array), sight, hearing ----------
+const PF_N = COLS * ROWS;
+const pfPrev = new Int32Array(PF_N), pfSeen = new Int32Array(PF_N), pfClosed = new Int32Array(PF_N);
+const pfG = new Float32Array(PF_N), pfHeapN = new Int32Array(PF_N), pfHeapF = new Float32Array(PF_N);
+let pfStamp = 0;
 function findPath(sx, sy, tx, ty) {
   if (sx === tx && sy === ty) return [];
   if (!walkable(tx, ty)) return null;
-  const prev = new Int16Array(COLS * ROWS).fill(-1), q = [sy * COLS + sx]; prev[sy * COLS + sx] = sy * COLS + sx;
-  for (let qi = 0; qi < q.length; qi++) {
-    const k = q[qi], x = k % COLS, y = (k - x) / COLS;
-    if (x === tx && y === ty) { const out = []; let c = k; while (c !== sy * COLS + sx) { out.unshift([c % COLS, Math.floor(c / COLS)]); c = prev[c]; } return out; }
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (walkable(nx, ny) && prev[ny * COLS + nx] < 0) { prev[ny * COLS + nx] = k; q.push(ny * COLS + nx); } }
+  if (++pfStamp > 1e9) { pfSeen.fill(0); pfClosed.fill(0); pfStamp = 1; }
+  const st = pfStamp, start = sy * COLS + sx, goal = ty * COLS + tx;
+  pfSeen[start] = st; pfPrev[start] = start; pfG[start] = 0;
+  let hs = 1; pfHeapN[0] = start; pfHeapF[0] = Math.abs(tx - sx) + Math.abs(ty - sy);
+  while (hs > 0) {
+    const k = pfHeapN[0];
+    hs--;
+    if (hs > 0) {
+      const ln = pfHeapN[hs], lf = pfHeapF[hs];
+      let i = 0;
+      while (true) {
+        let l = (i << 1) + 1, r = l + 1, sm = i;
+        if (l < hs && pfHeapF[l] < lf) sm = l;
+        if (r < hs && pfHeapF[r] < (sm === i ? lf : pfHeapF[l])) sm = r;
+        if (sm === i) break;
+        pfHeapN[i] = pfHeapN[sm]; pfHeapF[i] = pfHeapF[sm]; i = sm;
+      }
+      pfHeapN[i] = ln; pfHeapF[i] = lf;
+    }
+    if (pfClosed[k] === st) continue;
+    pfClosed[k] = st;
+    if (k === goal) {
+      const out = []; let c = k;
+      while (c !== start) { out.push([c % COLS, (c / COLS) | 0]); c = pfPrev[c]; }
+      out.reverse(); return out;
+    }
+    const x = k % COLS, y = (k / COLS) | 0, gk = pfG[k];
+    for (let d = 0; d < 4; d++) {
+      const nx = x + (d === 0 ? 1 : d === 1 ? -1 : 0), ny = y + (d === 2 ? 1 : d === 3 ? -1 : 0);
+      if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS || solid[ny][nx]) continue;
+      const nk = ny * COLS + nx;
+      if (pfClosed[nk] === st) continue;
+      const ng = gk + TILE_COST[nk];
+      if (pfSeen[nk] !== st || ng < pfG[nk]) {
+        pfSeen[nk] = st; pfPrev[nk] = k; pfG[nk] = ng;
+        const nf = ng + Math.abs(tx - nx) + Math.abs(ty - ny);
+        let i = hs++;
+        while (i > 0) {
+          const p = (i - 1) >> 1;
+          if (pfHeapF[p] <= nf) break;
+          pfHeapN[i] = pfHeapN[p]; pfHeapF[i] = pfHeapF[p]; i = p;
+        }
+        pfHeapN[i] = nk; pfHeapF[i] = nf;
+      }
+    }
   }
   return null;
 }
@@ -405,8 +496,8 @@ function eat(r, why) {
 }
 const relax = (r, place, why) => setAct(r, 'relax', { place, dur: 40 + Math.floor(rnd() * 30) }, why);
 function seek(r, id, why) {
-  const o = S.res[id], k = r.know[id]; let place = k && k.seenAt && S.tick - k.seenT < 600 ? k.seenAt : pickR(['cafe', 'grocery', 'park', 'school']);
-  if (place === 'street' || place === 'home') place = 'cafe';
+  const o = S.res[id], k = r.know[id]; let place = k && k.seenAt && S.tick - k.seenT < 600 ? k.seenAt : pickR(['cafe', 'grocery', 'park', 'school', 'market']);
+  if (!PLACES[place]) place = 'cafe';
   const sp = canSee(r, o) ? nearTile(r, o) : null;
   return setAct(r, 'seek', { target: id, place, spot: sp || undefined, dur: 25 }, why);
 }
@@ -415,15 +506,23 @@ function freeChoice(r) {
   const soc = eff(r, 'social'), thr = eff(r, 'thrifty'), amb = eff(r, 'ambitious'), adv = eff(r, 'adventurous');
   const its = intents(r), opts = [], j = DEF[r.id].job;
   const add = (score, place, fn, why) => opts.push({ score, place, fn, why });
-  add(U(n.fun) * 60 + 8, 'park', () => relax(r, 'park'), M('th.park'));
-  add(U(n.fun) * 50 + 6 + (r.id === 'walt' ? 8 : 0), 'pond', () => relax(r, 'pond'), M('th.pond'));
-  add(U(n.fun) * 55 + adv * 22 - 6, 'beach', () => relax(r, 'beach'), M('th.beach'));
-  add(U(n.fun) * 35 + adv * 30 - 10, 'grove', () => relax(r, 'grove'), M('th.grove'));
-  if (cafeOpen() && r.coins >= 13) add(U(n.social) * 70 + soc * 18 - thr * 22 + 4 - (hasIntent(r, 'save') ? 40 : 0), 'cafe', () => setAct(r, 'coffee', { place: 'cafe', dur: 30 }), M('th.coffee'));
-  add(U(n.energy) * 55 + (h >= 20.5 ? 14 : 0), 'home', () => setAct(r, 'rest', { place: 'home', dur: 45 }), M('th.quiet'));
+  add(U(n.fun) * 60 + 10, 'park', () => relax(r, 'park'), M('th.park'));
+  add(U(n.fun) * 50 + 6 + (r.id === 'walt' ? 10 : 0), 'pond', () => relax(r, 'pond'), M('th.pond'));
+  add(U(n.fun) * 55 + adv * 24 - 2, 'beach', () => relax(r, 'beach'), M('th.beach'));
+  add(U(n.fun) * 40 + adv * 28 - 4 + (h >= 18 && h < 21.5 ? 8 * adv : 0), 'grove', () => relax(r, 'grove'), M('th.grove'));
+  add(U(n.fun) * 46 + adv * 18, 'lakeside', () => relax(r, 'lakeside'), M('th.lakeside'));
+  add(U(n.fun) * 42 + adv * 20 + (r.id === 'walt' ? 8 : 0), 'harbor', () => relax(r, 'harbor'), M('th.harbor'));
+  add(U(n.fun) * 44 + soc * 14, 'market', () => relax(r, 'market'), M('th.market'));
+  add(U(n.fun) * 38 + (1 - soc) * 14 + (r.id === 'hoot' ? 12 : 0), 'library', () => relax(r, 'library'), M('th.library'));
+  add(U(n.fun) * 36 + (r.id === 'mei' ? 10 : 0), 'bakery', () => relax(r, 'bakery'), M('th.bakery'));
+  add(U(n.fun) * 38 + adv * 14 + (r.id === 'nibbles' ? 10 : 0), 'sports', () => relax(r, 'sports'), M('th.sports'));
+  add(U(n.fun) * 30 + soc * 10, 'townhall', () => relax(r, 'townhall'), M('th.townhall'));
+  add(U(n.fun) * 30 + adv * 14, 'station', () => relax(r, 'station'), M('th.station'));
+  if (cafeOpen() && r.coins >= 13) add(U(n.social) * 70 + soc * 18 - thr * 22 + 5 - (hasIntent(r, 'save') ? 40 : 0), 'cafe', () => setAct(r, 'coffee', { place: 'cafe', dur: 30 }), M('th.coffee'));
+  add(U(n.energy) * 34 - 9 + (h >= 20.5 ? 10 : 0), 'home', () => setAct(r, 'rest', { place: 'home', dur: 45 }), M('th.quiet'));
   if (r.food < 2 && grocOpen() && r.coins >= 12) add(34 + thr * 10, 'grocery', () => setAct(r, 'shop', { place: 'grocery', dur: 6 }), M('th.lowFood'));
   let best = null; for (const id in r.rel) { const q = r.rel[id], k = r.know[id]; if (q.warm >= 8 && k && S.tick - k.seenT < 360 && !avoids(r, id) && (!best || q.warm > r.rel[best].warm)) best = id; }
-  if (best) add(U(n.social) * 60 + soc * 15 + 4, r.know[best].seenAt, () => seek(r, best), M('th.see', { who: N(best) }));
+  if (best) add(U(n.social) * 60 + soc * 15 + 6, r.know[best].seenAt, () => seek(r, best), M('th.see', { who: N(best) }));
   if (j.wage > 2 && h >= j.to && h < 19) add(amb * 30 - 14 + (hasIntent(r, 'work') ? 45 : 0), j.place, () => setAct(r, 'work', { place: j.place, end: S.tick + 60, extra: 1 }), M('th.extraHour'));
   for (const w of its) {
     if (w.kind === 'befriend' && S.tick - (w.tried || -999) > 50) add(48, null, () => { w.tried = S.tick; return seek(r, w.target); }, M('th.wishSeek', { who: N(w.target) }));
@@ -432,7 +531,7 @@ function freeChoice(r) {
   }
   for (const o of opts) {
     o.score += rnd() * 8;
-    if (o.place && o.place !== 'home') { const s = (PLACES[o.place] || PLACES.park).spots[0]; o.score -= (Math.abs(s[0] - r.x) + Math.abs(s[1] - r.y)) * 0.4; if (h >= 20) o.score -= 12; }
+    if (o.place && o.place !== 'home') { const s = (PLACES[o.place] || PLACES.park).spots[0]; o.score -= Math.min(18, (Math.abs(s[0] - r.x) + Math.abs(s[1] - r.y)) * 0.08); if (h >= 20) o.score -= 6; }
     for (const w of its) if (w.kind === 'avoid') { if (o.place === w.target) o.score -= 100; const k = r.know[w.target]; if (k && k.seenAt === o.place && S.tick - k.seenT < 240) o.score -= 45; }
   }
   opts.sort((a, b) => b.score - a.score);
@@ -573,7 +672,7 @@ function findResident(low, notId) { // by English name, or by Chinese display na
   }
   return null;
 }
-function findPlace(low) { for (const id of PLACE_IDS) if (PLACES[id].keys.some(k => low.includes(k))) return id; if (/\b(fish|fishing)\b/.test(low) || /钓鱼/.test(low)) return 'pond'; return null; }
+function findPlace(low) { for (const [k, id] of PLACE_KEYS) if (low.includes(k)) return id; if (/\b(fish|fishing)\b/.test(low) || /钓鱼/.test(low)) return 'pond'; return null; }
 function parseWish(text) { // keyword rules, in English and in Chinese
   const low = String(text).toLowerCase(), who = findResident(low, S.meId), place = findPlace(low), has = (en, zh) => en.test(low) || zh.test(low);
   if (has(/\b(steal|rob|hit|hurt|fight|kill|punch|attack|bully|break into)\b/, /偷|抢劫|抢走|抢钱|打人|打架|打他|打她|打它|伤害|杀|揍|攻击|欺负|闯进|闯入/)) return { kind: 'forbidden' };

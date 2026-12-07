@@ -1,5 +1,5 @@
 // Headless check of the Agent Town prototype. Usage: node harness.js [none|valid|garbage|denied]
-const fs = require('fs'), path = require('path'), vm = require('vm');
+const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
 const mode = process.argv[2] || 'none';
 const html = fs.readFileSync(path.join(__dirname, '..', 'agent-town-prototype.html'), 'utf8');
 const js = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
@@ -48,19 +48,36 @@ const yieldNow = () => new Promise(r => setImmediate(r));
   vm.runInThisContext(js, { filename: 'page.js' });
   const T = window.__agentTown; await yieldNow(); await yieldNow();
   assert(els.startCard.hidden === false && T.S === null, 'no save: start screen shown, 3 starters: ' + els.starters.children.length);
+  // 240x168 world & full reachability check
+  assert(T.COLS === 240 && T.ROWS === 168 && T.World.OBJ.every(o => o.t !== 'r'), 'world is 240x168 with 0 static decorative residents');
+  const anchor = [121, 100], badTiles = [];
+  assert(T.walkable(anchor[0], anchor[1]), 'Main Avenue / Central Park anchor tile (121,100) is walkable');
+  const checkSpot = (label, pt) => {
+    if (!T.walkable(pt[0], pt[1]) || T.findPath(anchor[0], anchor[1], pt[0], pt[1]) === null) badTiles.push(`${label}@(${pt[0]},${pt[1]})`);
+  };
+  let checkedSpots = 0;
+  for (const id of T.IDS) { const hm = T.HOMES[T.DEF[id].home]; hm.spots.forEach((pt, idx) => { checkedSpots++; checkSpot(`home:${id}[${idx}]`, pt); }); }
+  for (const k of T.PLACE_IDS) T.PLACES[k].spots.forEach((pt, idx) => { checkedSpots++; checkSpot(`place:${k}[${idx}]`, pt); });
+  for (const k in T.WORKSPOTS) T.WORKSPOTS[k].forEach((pt, idx) => { checkedSpots++; checkSpot(`work:${k}[${idx}]`, pt); });
+  assert(badTiles.length === 0 && checkedSpots > 100, `all ${checkedSpots} home doorsteps, PLACES spots (${T.PLACE_IDS.length} POIs) and WORKSPOTS are walkable & reachable via A*` + (badTiles.length ? '; failed: ' + badTiles.slice(0, 8).join(', ') : ''));
   console.log('AI state:', T.AI.state);
   T.CFG.autoGapMs = 0; T.CFG.aiRealMinCap = 1e9;
   T.beginGame('mei', 'Mei');
   const S = () => T.S, me = () => T.owner();
   T.addWish('Make friends with Tom'); T.addWish('Save 200 coins'); T.addWish('Visit the beach');
   assert(T.addWish('A fourth wish') === null, 'a fourth active wish is refused');
-  const sched = {}, hourCalls = {}; let maxHour = 0, errs = 0;
+  const sched = {}, hourCalls = {}; let maxHour = 0, errs = 0, evOut = 0, evN = 0, nightMultOk = true, sawNightFast = false, sawDayNormal = false;
   const check = h => { sched[h] = T.IDS.map(id => { const r = S().res[id]; return r.act ? r.act.type + (r.act.arrived ? '' : '>') : '-'; }); };
   for (let i = 0; i < 2880; i++) {
     try { T.advance(1); } catch (e) { errs++; console.log('EXC at tick', S().tick, e.stack.split('\n').slice(0, 4).join(' | ')); if (errs > 3) break; }
     if (sample) await yieldNow();
     maxHour = Math.max(maxHour, S().ai.count);
-    const mod = S().tick % 1440, day = Math.floor(S().tick / 1440) + 1;
+    const mod = S().tick % 1440, day = Math.floor(S().tick / 1440) + 1, hr = Math.floor(mod / 60);
+    if (hr >= 17 && hr <= 20) { evOut += T.IDS.filter(id => !S().res[id].inside).length; evN++; }
+    const allIn = T.IDS.every(id => S().res[id].inside);
+    if (T.nightMult() !== (allIn && S().speed < 60 ? 6 : 1)) nightMultOk = false;
+    if (T.nightMult() === 6) sawNightFast = true;
+    if (T.nightMult() === 1 && !allIn) sawDayNormal = true;
     if (mod % 30 === 0) { try { window.__agentTownRender && window.__agentTownRender(i * 100); } catch (e) { errs++; console.log('RENDER EXC', e.stack.split('\n').slice(0, 3).join(' | ')); } }
     if (day === 2 && [180, 630, 780, 1140].includes(mod)) check(mod / 60);
     for (const id of T.IDS) { const r = S().res[id]; for (const k in r.needs) if (!(r.needs[k] >= 0 && r.needs[k] <= 100)) { errs++; console.log('bad need', id, k, r.needs[k]); } if (!(r.coins >= 0)) { errs++; console.log('bad coins', id); } }
@@ -107,8 +124,9 @@ const yieldNow = () => new Promise(r => setImmediate(r));
     assert(res.slice(0, 6).every(x => x === 'reply' || x === 'ignored') && res[6] === 'limit' && res[7] === 'limit', '6 lines per game hour, then blocked');
     assert(Object.values(tgt.facts).some(f => /visitor with Mei/.test(f.text)) && tgt.mem.some(m => /visitor/.test(m.text)), 'the player line is stored as quoted speech the listener may pass on');
   }
-  // whisper
-  guard = 0; while (T.asleep(me()) && guard++ < 1440) T.advance(1);
+  // whisper (ensure a fresh game hour if the talk-limit test above used up the hourly AI cap)
+  if (T.S.ai.count >= T.CFG.aiHourCap) { T.advance(60); if (sample) await yieldNow(); }
+  guard = 0; while ((T.asleep(me()) || me().conv) && guard++ < 1440) T.advance(1);
   await T.doWhisper('Please go to the beach today'); console.log('  whisper log:', T.S.whisperLog.slice(-2).map(m => m.text).join(' / '));
   assert(T.S.whisperLog.length >= 2 && T.S.whisperLog[T.S.whisperLog.length - 1].text.length > 1, 'whisper gets an answer');
   // validation unit checks
@@ -123,7 +141,15 @@ const yieldNow = () => new Promise(r => setImmediate(r));
   console.log('  AI-connected:', ai.map(id => `${id}:${T.brainStatus(T.S.res[id]).color ? 'color' : 'gray'} (${T.brainStatus(T.S.res[id]).why})`).join(' | '));
   assert(ai.length === 4 && ai.includes('mei'), '4 residents are AI-connected, including the player\'s');
   assert(maxHour <= T.CFG.aiHourCap, 'AI calls never exceeded the cap per game hour (max ' + maxHour + ')');
-  if (mode === 'none') assert(calls === 0 && T.AI.state === 'off' && ai.every(id => !T.brainStatus(T.S.res[id]).color), 'no AI: nothing called, everyone gray, routine brain did everything');
+  if (mode === 'none') {
+    window.__agentTownRender(999);
+    assert(calls === 0 && T.AI.state === 'off' && T.pureMode() && T.IDS.every(id => { const st = T.brainStatus(T.S.res[id]); return st.color === true && !st.live; }), 'no AI: nothing called, pure mode draws everyone in color (not live), routine brain did everything');
+    assert(els.aiBox.hidden === true && els.pureNote.hidden === false, 'pure mode hides AI box and shows pure-mode note');
+    assert(els.pixelBtn.hidden === false, 'no dead controls: 8-bit button is visible when PixelArt is loaded');
+    const evAvg = evOut / evN;
+    assert(evAvg >= 4, 'evening liveliness (hours 17-20 avg outdoors >= 4): ' + evAvg.toFixed(2));
+    assert(nightMultOk && sawNightFast && sawDayNormal, 'night multiplier engages (6x) only when everyone is inside and speed < 60');
+  }
   if (mode === 'valid') {
     assert(T.AI.ok > 0 && T.AI.bad === 0, 'valid answers accepted: ' + T.AI.ok);
     assert(T.S.thoughts.some(t => t.ai), 'AI thoughts reach the owner');
@@ -137,7 +163,11 @@ const yieldNow = () => new Promise(r => setImmediate(r));
     assert(fw.status !== 'considering' && fw.status !== 'new' && fw.kind === 'befriend', 'the wish was still handled by keyword rules');
     assert(ai.every(id => !T.brainStatus(T.S.res[id]).color), 'failing AI residents turn gray');
   }
-  if (mode === 'denied') assert(T.AI.state === 'off' && calls >= 1 && calls <= 2, 'permission denied: AI switches off after ' + calls + ' call(s), game carries on');
+  if (mode === 'denied') {
+    window.__agentTownRender(999);
+    assert(T.AI.state === 'off' && calls >= 1 && calls <= 2, 'permission denied: AI switches off after ' + calls + ' call(s), game carries on');
+    assert(T.pureMode() && T.IDS.every(id => { const st = T.brainStatus(T.S.res[id]); return st.color === true && !st.live; }) && els.aiBox.hidden === true && els.pureNote.hidden === false, 'permission denied falls back to pure mode: everyone in color (not live), AI box hidden, pure note shown');
+  }
   // ---------- languages ----------
   const ST = T.STR, enKeys = Object.keys(ST.en), CJK = /[⺀-鿿]/, holes = s => (s.match(/\{\w+\}/g) || []).sort().join();
   const missing = enKeys.filter(k => !(k in ST.zh)), extra = Object.keys(ST.zh).filter(k => !(k in ST.en)), uneven = enKeys.filter(k => k in ST.zh && k !== 'rc.coinsSame' && holes(ST.en[k]) !== holes(ST.zh[k]));
@@ -200,5 +230,33 @@ const yieldNow = () => new Promise(r => setImmediate(r));
   T.beginGame('biscuit', 'Lucky'); T.setLang('zh'); const nz = [T.dispName('biscuit'), T.dispName('tom')]; T.setLang('en');
   assert(nz[0] === 'Lucky' && nz[1] === '汤姆' && T.dispName('biscuit') === 'Lucky' && T.dispName('tom') === 'Tom', 'a name the player typed stays as typed in both languages; default names follow the language');
   console.log('  en again | feed:', textOf(els.feed).split('\n').slice(0, 6).join(' '));
+  // 8-bit smoke test
+  let pxErr = 0;
+  try {
+    T.setPixel(true);
+    assert(T.pixel === true, '8-bit smoke test: pixel mode enabled');
+    for (let i = 0; i < 60; i++) { T.advance(1); window.__agentTownRender(10000 + i * 100); }
+    T.setPixel(false);
+    assert(T.pixel === false, '8-bit smoke test: pixel mode disabled');
+  } catch (e) { pxErr++; console.log('PIXEL EXC', e.stack.split('\n').slice(0, 4).join(' | ')); }
+  assert(pxErr === 0, '8-bit smoke test: 60 ticks + renders completed with 0 exceptions');
+  if (mode === 'none') {
+    // 2-day fastForward determinism hash check
+    const runHash = () => {
+      T.beginGame('mei', 'Mei');
+      T.fastForward(2880);
+      const sn = T.snapshot();
+      delete sn.savedAt;
+      return crypto.createHash('sha256').update(JSON.stringify(sn)).digest('hex');
+    };
+    const h1 = runHash(), h2 = runHash();
+    assert(h1 === h2 && h1.length === 64, '2-day fastForward determinism hash matches: ' + h1.slice(0, 12));
+    // night speed-up guard at 60x
+    T.beginGame('mei', 'Mei');
+    T.fastForward(1440 - 390 + 180); // 3:00 AM day 2, everyone asleep inside
+    T.S.speed = 10; const m10 = T.nightMult();
+    T.S.speed = 60; const m60 = T.nightMult();
+    assert(T.IDS.every(id => T.S.res[id].inside) && m10 === 6 && m60 === 1, 'night multiplier is 6x at 10x speed and 1x at 60x speed when everyone is inside');
+  }
   console.log(process.exitCode ? 'RESULT: FAILURES' : 'RESULT: ALL PASSED');
 })().catch(e => { console.log('HARNESS CRASH', e.stack); process.exitCode = 1; });

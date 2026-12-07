@@ -34,6 +34,7 @@ h3{margin:0;font-family:var(--font-display);font-weight:600;font-size:17px;displ
 .stage.drag{cursor:grabbing}
 #map{position:absolute;inset:0;width:100%;height:100%;display:block}
 .mini{position:absolute;top:10px;right:10px;width:184px;border-radius:10px;border:1.5px solid var(--ink);background:var(--sky);box-shadow:0 2px 8px rgba(40,30,60,.25);cursor:pointer;display:block;touch-action:none}
+.stage.pixel #map,.stage.pixel .mini{image-rendering:pixelated;image-rendering:crisp-edges}
 .card{position:absolute;left:10px;bottom:10px;width:min(340px,calc(100% - 20px));background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:12px 14px 14px;box-shadow:0 6px 20px rgba(40,30,60,.28);cursor:default;display:flex;flex-direction:column;gap:6px}
 .card[hidden]{display:none}
 .card .kind{font-size:12px;font-weight:600;color:var(--muted);display:flex;align-items:center;gap:6px;padding-right:36px}
