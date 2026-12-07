@@ -4053,8 +4053,8 @@ if (ZK) (() => {
 })();
 
 // ---------- residents (static) ----------
-const FOLK = PRESETS.concat(CRITTERS).map(p => Object.assign({}, p, { online: true }));
-(() => { const spots = []; for (let ty = 0; ty < ROWS; ty++) for (let tx = 0; tx < COLS; tx++) { const i = I(tx, ty), k = G[i]; if (OCC[i]) continue; const z = ZN[i] >= 0 ? zones[ZN[i]] : null;
+const FOLK = (typeof PRESETS !== 'undefined' ? PRESETS : []).concat(typeof CRITTERS !== 'undefined' ? CRITTERS : []).map(p => Object.assign({}, p, { online: true }));
+if (FOLK.length && (typeof __WORLD_NO_STATIC_RESIDENTS__ === 'undefined' || !__WORLD_NO_STATIC_RESIDENTS__)) (() => { const spots = []; for (let ty = 0; ty < ROWS; ty++) for (let tx = 0; tx < COLS; tx++) { const i = I(tx, ty), k = G[i]; if (OCC[i]) continue; const z = ZN[i] >= 0 ? zones[ZN[i]] : null;
     const w = k === K.plaza ? .05 : k === K.gravel && z ? .05 : k === K.sidewalk && REG[i] === R.ROAD ? .006 : k === K.sandp && REG[i] === R.BEACH ? .012 : k === K.pitch ? .03 : k === K.boardwalk ? .02 : k === K.sidewalk && z ? .04 : 0;
     if (hash(tx, ty, 30) < w) spots.push([tx, ty]); }
   const r = rng(77); shuffled(r, spots).slice(0, 64).forEach(([x, y], n) => { if (n % 9 === 8) put(pk(r, ['cat-orange', 'cat-black', 'dog-shiba', 'dog-white', 'pigeons']), x, y); else pr(FOLK[n % FOLK.length], x, y); }); })();
@@ -4213,14 +4213,15 @@ const REGIONS = [['Pine Mountains', 40.5, 3.2], ['Mirror Lake', 42, 12.6], ['Sun
   ['Windy Hill', 58, 11.6], ['Kite Hill', 58.6, 54], ['Silver River', 57.2, 16.6], ['Sunny Beach', 67.4, 27.6], ['Shell Beach', 66, 47], ['Oasis', 7, 50.6]].map(([name, x, y], n) => ({ name, x: x * S, y: y * S, big: n < 5 }));
 const STREETS = [['Main Avenue', 32.5, 33.5], ['Main Avenue', 56.5, 33.5], ['Ring Road', 40.5, 22.5], ['Ring Road', 48.5, 45.5], ['Lake Street', 44.5, 36.5], ['Market Street', 52.5, 25.5], ['School Street', 36.5, 42.5], ['Coast Road', 64.5, 27], ['Orchard Street', 32.5, 28.5], ['Park Street', 56.5, 39.5], ['Pass Road', 23.4, 12.6], ['Desert Road', 20.9, 39.8], ['Sand Line railway', 20, 50.2]].map(([name, x, y]) => ({ name, x: x * S, y: y * S }));
 const counts = {}; OBJ.forEach(o => { counts[o.t] = (counts[o.t] || 0) + 1; });
-return { S, COLS, ROWS, CH, CW, CR, G, KN, ZN, REG, OBJ, DEC, CHUNKS, zones, REGIONS, STREETS, TCOL, TYPES, render, info, counts, zoneKit: !!ZK, zkCount, BASEC, FOLK };
+return { S, COLS, ROWS, CH, CW, CR, G, KN, ZN, REG, OBJ, DEC, CHUNKS, zones, REGIONS, STREETS, TCOL, TYPES, render, drawObj, info, counts, zoneKit: !!ZK, zkCount, BASEC, FOLK };
 })();
 
 // ---------- viewer: raster-tile cache per zoom level, pan and zoom, overlays ----------
 (() => {
 const W = World, $ = id => document.getElementById(id);
 const stage = $('stage'), cv = $('map'), ctx = cv.getContext('2d'), mini = $('mini'), mctx = mini.getContext('2d'), statusEl = $('status');
-const WX0 = -W.ROWS * 32 - 64, WX1 = W.COLS * 32 + 64, WY0 = -340, WY1 = (W.COLS + W.ROWS) * 16 + 64, WW = WX1 - WX0, WH = WY1 - WY0;
+const elev = W.elev || (() => 0), RISE = Math.max(340, (W.MAXH || 0) + 130); // maps with terrain height export elev, pick and BOUNDS
+const [WX0, WY0, WX1, WY1] = W.BOUNDS || [-W.ROWS * 32 - 64, -340, W.COLS * 32 + 64, (W.COLS + W.ROWS) * 16 + 64], WW = WX1 - WX0, WH = WY1 - WY0;
 const T = 512, LEVELS = [.25, .5, 1, 2], PIXEL_LEVELS = [.25, .5], BS = .125, ZMAX = 2;
 const store = {
   get(k, d) { try { const v = localStorage.getItem('atwm-' + k); return v == null ? d : v === '1'; } catch (e) { return d; } },
@@ -4300,8 +4301,8 @@ function basePiece() {
 
 // --- raster tiles
 const cache = new Map(), pool = []; let wanted = [], cap = 60;
-const EMPTY = 1;
-function isEmpty(x0, y0, x1, y1) { const c = [[x0 - 40, y0 - 20], [x1 + 40, y0 - 20], [x0 - 40, y1 + 340], [x1 + 40, y1 + 340]].map(([sx, sy]) => [sx / 64 + sy / 32, sy / 32 - sx / 64]);
+const EMPTY = 1, SKIRT = W.BOUNDS ? 140 : 20;
+function isEmpty(x0, y0, x1, y1) { const c = [[x0 - 40, y0 - SKIRT], [x1 + 40, y0 - SKIRT], [x0 - 40, y1 + RISE], [x1 + 40, y1 + RISE]].map(([sx, sy]) => [sx / 64 + sy / 32, sy / 32 - sx / 64]);
   return c.every(p => p[0] < 0) || c.every(p => p[1] < 0) || c.every(p => p[0] > W.COLS) || c.every(p => p[1] > W.ROWS); }
 function makeTile(L, i, j) { const s = T / L, x0 = WX0 + i * s, y0 = WY0 + j * s; if (isEmpty(x0, y0, x0 + s, y0 + s)) return EMPTY;
   const c = pool.pop() || document.createElement('canvas'); if (c.width !== T) { c.width = T; c.height = T; }
@@ -4321,28 +4322,31 @@ function clearTiles() { cache.forEach(v => { if (v !== EMPTY && pool.length < 12
 // --- view helpers
 const sx = wx => (wx - view.x) * view.z + vw / 2, sy = wy => (wy - view.y) * view.z + vh / 2;
 const wxAt = px => (px - vw / 2) / view.z + view.x, wyAt = py => (py - vh / 2) / view.z + view.y;
-const tileAt = (px, py) => { const x = wxAt(px), y = wyAt(py); return [Math.floor(x / 64 + y / 32), Math.floor(y / 32 - x / 64)]; };
-const tp = (tx, ty) => [sx((tx - ty) * 32), sy((tx + ty) * 16)];
+const tileAt = (px, py) => { const x = wxAt(px), y = wyAt(py); return W.pick ? W.pick(x, y) : [Math.floor(x / 64 + y / 32), Math.floor(y / 32 - x / 64)]; };
+const tp = (tx, ty) => [sx((tx - ty) * 32), sy((tx + ty) * 16 - elev(tx, ty))];
+/** straight grid line from a to b, following the ground when the map has height */
+const ground = (ax, ay, bx, by) => { if (!W.elev) return [tp(ax, ay), tp(bx, by)]; const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay)), p = []; for (let i = 0; i <= n; i++) p.push(tp(ax + (bx - ax) * i / n, ay + (by - ay) * i / n)); return p; };
 function clamp() { view.z = Math.max(zmin, Math.min(ZMAX, view.z)); view.x = Math.max(WX0, Math.min(WX1, view.x)); view.y = Math.max(WY0, Math.min(WY1, view.y)); }
 function fitZoom() { return Math.min(vw / WW, vh / WH); }
-function setView(x, y, z) { view.x = x; view.y = y; if (z) view.z = z; clamp(); dirty = true; moving = performance.now(); }
-function zoomAt(px, py, f) { const wx = wxAt(px), wy = wyAt(py); view.z = Math.max(zmin, Math.min(ZMAX, view.z * f)); view.x = wx - (px - vw / 2) / view.z; view.y = wy - (py - vh / 2) / view.z; clamp(); dirty = true; moving = performance.now(); }
+let whole = true; // still showing the whole map, so keep it fitted when the stage changes size
+function setView(x, y, z) { whole = false; view.x = x; view.y = y; if (z) view.z = z; clamp(); dirty = true; moving = performance.now(); }
+function zoomAt(px, py, f) { whole = false; const wx = wxAt(px), wy = wyAt(py); view.z = Math.max(zmin, Math.min(ZMAX, view.z * f)); view.x = wx - (px - vw / 2) / view.z; view.y = wy - (py - vh / 2) / view.z; clamp(); dirty = true; moving = performance.now(); }
 let anim = null;
-function flyTo(x, y, z) { if (reduce) return setView(x, y, z); const a = { x: view.x, y: view.y, z: view.z }, t0 = performance.now(), dur = 380; anim = now => { const t = Math.min(1, (now - t0) / dur), e = t * t * (3 - 2 * t); view.x = a.x + (x - a.x) * e; view.y = a.y + (y - a.y) * e; view.z = Math.exp(Math.log(a.z) + (Math.log(z) - Math.log(a.z)) * e); clamp(); dirty = true; moving = now; if (t >= 1) anim = null; }; }
+function flyTo(x, y, z) { whole = false; if (reduce) return setView(x, y, z); const a = { x: view.x, y: view.y, z: view.z }, t0 = performance.now(), dur = 380; anim = now => { const t = Math.min(1, (now - t0) / dur), e = t * t * (3 - 2 * t); view.x = a.x + (x - a.x) * e; view.y = a.y + (y - a.y) * e; view.z = Math.exp(Math.log(a.z) + (Math.log(z) - Math.log(a.z)) * e); clamp(); dirty = true; moving = now; if (t >= 1) anim = null; }; }
 function readColors() { const s = getComputedStyle(document.documentElement), g = k => s.getPropertyValue(k).trim(); colors = { sky: g('--sky') || '#DDEFF7', pill: g('--pill') || '#FFFDF6', pillFg: g('--pill-fg') || '#2A2433', grid: g('--grid') || 'rgba(59,47,69,.34)', sel: g('--sel') || '#6A4FC9', ink: g('--ink') || '#3B2F45' }; dirty = true; }
 function resize() { const r = stage.getBoundingClientRect(); vw = Math.max(50, r.width); vh = Math.max(50, r.height); dpr = Math.min(3, window.devicePixelRatio || 1); cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
   const mw = mini.clientWidth || 184, mh = Math.round(mw * WH / WW); mini.style.height = mh + 'px'; mini.width = Math.round(mw * dpr); mini.height = Math.round(mh * dpr);
-  const first = zmin === .03; zmin = fitZoom() * .9; if (first) view.z = fitZoom(); clamp(); cap = Math.max(48, Math.min(160, Math.ceil((cv.width / T + 2) * (cv.height / T + 2) * 2.5))); dirty = true; }
+  zmin = fitZoom() * .9; if (whole) { view.x = (WX0 + WX1) / 2; view.y = (WY0 + WY1) / 2; view.z = fitZoom(); } clamp(); cap = Math.max(48, Math.min(160, Math.ceil((cv.width / T + 2) * (cv.height / T + 2) * 2.5))); dirty = true; }
 
 // --- drawing
 const LABELS = (() => { const a = []; W.REGIONS.forEach(r => a.push({ text: r.name, x: r.x, y: r.y, region: true, pri: r.big ? 0 : 3 }));
-  W.zones.slice().sort((p, q) => q.W * q.H - p.W * p.H).forEach(z => a.push({ text: z.t === 'emp' ? z.owner : z.label, x: z.X + z.W / 2, y: z.Y + z.H / 2, zone: z, pri: z.t === 'emp' ? 5 : 1 }));
+  W.zones.slice().sort((p, q) => q.W * q.H - p.W * p.H).forEach(z => a.push({ text: z.t === 'emp' ? z.owner : z.label, x: z.X + z.W / 2, y: z.Y + z.H / 2, zone: z, pri: z.t === 'emp' ? 5 : z.mark ? .5 : 1 }));
   W.STREETS.forEach(s => a.push({ text: s.name, x: s.x, y: s.y, street: true, pri: 4 })); return a.sort((p, q) => p.pri - q.pri); })();
-const widths = new Map();
+const widths = new Map(), MARKED = W.zones.some(z => z.mark);
 function drawLabels() {
   const placed = [], f1 = '600 12px Fredoka, "Trebuchet MS", sans-serif', f2 = '700 15px Fredoka, "Trebuchet MS", sans-serif', f3 = '500 11px Fredoka, "Trebuchet MS", sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-  for (const l of LABELS) { if (l.street && view.z < .3) continue; if (l.zone && l.zone.t === 'emp' && view.z < .22) continue;
+  for (const l of LABELS) { if (l.street && view.z < .3) continue; if (l.zone && MARKED && view.z < .14 && !l.zone.mark) continue; if (l.zone && l.zone.t === 'emp' && view.z < .22) continue;
     const p = tp(l.x, l.y); if (p[0] < -60 || p[1] < -20 || p[0] > vw + 60 || p[1] > vh + 20) continue; const font = l.region ? (l.pri === 0 ? f2 : f1) : l.street ? f3 : f1, key = font + l.text; ctx.font = font;
     let w = widths.get(key); if (w == null) { w = ctx.measureText(l.text).width; widths.set(key, w); } const h = l.region && l.pri === 0 ? 20 : 18, pad = l.region || l.street ? 4 : 9, bw = w + pad * 2, x = p[0] - bw / 2, y = p[1] - h / 2;
     if (placed.some(q => x < q[0] + q[2] + 4 && q[0] < x + bw + 4 && y < q[1] + q[3] + 3 && q[1] < y + h + 3)) continue; placed.push([x, y, bw, h]);
@@ -4352,10 +4356,11 @@ function drawLabels() {
 function drawGrid() {
   const step = view.z >= .45 ? 1 : view.z >= .12 ? W.S : 0; ctx.lineCap = 'butt';
   const seg = (a, b) => { if (Math.max(a[0], b[0]) < 0 || Math.min(a[0], b[0]) > vw || Math.max(a[1], b[1]) < 0 || Math.min(a[1], b[1]) > vh) return; ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); };
-  const pass = (st, lw, alpha, skip) => { ctx.beginPath(); for (let x = 0; x <= W.COLS; x += st) if (!skip || x % skip) seg(tp(x, 0), tp(x, W.ROWS)); for (let y = 0; y <= W.ROWS; y += st) if (!skip || y % skip) seg(tp(0, y), tp(W.COLS, y)); ctx.globalAlpha = alpha; ctx.lineWidth = lw; ctx.strokeStyle = colors.grid; ctx.stroke(); ctx.globalAlpha = 1; };
+  const run = p => { for (let i = 1; i < p.length; i++) seg(p[i - 1], p[i]); };
+  const pass = (st, lw, alpha, skip) => { ctx.beginPath(); for (let x = 0; x <= W.COLS; x += st) if (!skip || x % skip) run(ground(x, 0, x, W.ROWS)); for (let y = 0; y <= W.ROWS; y += st) if (!skip || y % skip) run(ground(0, y, W.COLS, y)); ctx.globalAlpha = alpha; ctx.lineWidth = lw; ctx.strokeStyle = colors.grid; ctx.stroke(); ctx.globalAlpha = 1; };
   if (step) pass(step, 1, step === 1 ? .55 : .4, 0); pass(W.CH, view.z >= .3 ? 2 : 1.4, 1, 0);
 }
-function drawSel() { if (!sel || !sel.zone) return; const z = sel.zone, p = [tp(z.X, z.Y), tp(z.X + z.W, z.Y), tp(z.X + z.W, z.Y + z.H), tp(z.X, z.Y + z.H)]; ctx.beginPath(); p.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath();
+function drawSel() { if (!sel || !sel.zone) return; const z = sel.zone, X1 = z.X + z.W, Y1 = z.Y + z.H, p = [].concat(ground(z.X, z.Y, X1, z.Y), ground(X1, z.Y, X1, Y1), ground(X1, Y1, z.X, Y1), ground(z.X, Y1, z.X, z.Y)); ctx.beginPath(); p.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath();
   ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fill(); ctx.lineJoin = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.stroke(); ctx.lineWidth = 2.5; ctx.strokeStyle = colors.sel; ctx.stroke(); }
 function draw() {
   const k = view.z * dpr, cw = cv.width, chh = cv.height, isPixel = opt.style === 'pixel'; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = colors.sky; ctx.fillRect(0, 0, cw, chh);
@@ -4391,7 +4396,7 @@ function select(s) { sel = s; const card = $('card'); if (!s) { card.hidden = tr
   const z = s.zone; $('cardSw').style.background = z ? z.col : s.type === 'Terrain' ? '#A3DA7E' : '#B9B2A6'; $('cardSw').className = 'sw' + (z && z.t === 'emp' ? ' sw-dash' : ''); $('cardKind').textContent = z ? z.type : s.type; $('cardName').textContent = z ? z.label : s.name;
   $('cardOwn').textContent = z && z.owner ? z.owner : ''; $('cardOwn').hidden = !(z && z.owner); $('cardUse').textContent = z ? z.use : s.use;
   $('cardMeta').textContent = z ? z.w + ' x ' + z.h + ' lots · ' + z.W + ' x ' + z.H + ' tiles · ' + z.count + ' things placed' : s.tile ? 'tile ' + s.tile[0] + ', ' + s.tile[1] + ' · chunk ' + Math.floor(s.tile[0] / W.CH) + ', ' + Math.floor(s.tile[1] / W.CH) : ''; card.hidden = false; dirty = true; }
-function goZone(z) { const cx = (z.X + z.W / 2 - z.Y - z.H / 2) * 32, cy = (z.X + z.W / 2 + z.Y + z.H / 2) * 16; flyTo(cx, cy - 20, Math.max(.5, Math.min(1.1, Math.min(vw, vh) / ((z.W + z.H) * 42)))); select({ zone: z }); try { stage.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' }); } catch (e) { /* older browsers */ } }
+function goZone(z) { const cx = (z.X + z.W / 2 - z.Y - z.H / 2) * 32, cy = (z.X + z.W / 2 + z.Y + z.H / 2) * 16 - elev(z.X + z.W / 2, z.Y + z.H / 2); flyTo(cx, cy - 20, Math.max(.5, Math.min(1.1, Math.min(vw, vh) / ((z.W + z.H) * 42)))); select({ zone: z }); try { stage.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' }); } catch (e) { /* older browsers */ } }
 (() => { const idx = $('index'); Object.keys(W.TYPES).forEach(t => { const g = document.createElement('div'); g.className = 'group'; const h = document.createElement('h3'), sw = document.createElement('span'); sw.className = 'sw' + (t === 'emp' ? ' sw-dash' : ''); sw.style.background = W.TCOL[t]; h.append(sw, document.createTextNode(W.TYPES[t])); const chips = document.createElement('div'); chips.className = 'chips';
     W.zones.filter(z => z.t === t).forEach(z => { const b = document.createElement('button'); b.type = 'button'; b.textContent = z.t === 'emp' ? z.label + ' · ' + z.owner : z.owner && z.label === 'House lot' ? z.label + ' · ' + z.owner.replace('Owned by ', '') : z.label; b.addEventListener('click', () => goZone(z)); chips.append(b); }); g.append(h, chips); idx.append(g); });
   $('nZones').textContent = W.zones.length + ' zones';
@@ -4413,7 +4418,7 @@ stage.addEventListener('wheel', e => { e.preventDefault(); const p = local(e), d
 stage.addEventListener('keydown', e => { const s = 90 / view.z, k = e.key; if (k === 'ArrowLeft') setView(view.x - s, view.y); else if (k === 'ArrowRight') setView(view.x + s, view.y); else if (k === 'ArrowUp') setView(view.x, view.y - s); else if (k === 'ArrowDown') setView(view.x, view.y + s); else if (k === '+' || k === '=') zoomAt(vw / 2, vh / 2, 1.3); else if (k === '-' || k === '_') zoomAt(vw / 2, vh / 2, 1 / 1.3); else if (k === '0') fit(); else if (k === 'Escape') select(null); else return; e.preventDefault(); });
 const miniGo = e => { const r = mini.getBoundingClientRect(); setView(WX0 + (e.clientX - r.left) / r.width * WW, WY0 + (e.clientY - r.top) / r.height * WH); };
 let miniDown = false; mini.addEventListener('pointerdown', e => { miniDown = true; try { mini.setPointerCapture(e.pointerId); } catch (err) { /* synthetic events */ } anim = null; miniGo(e); e.stopPropagation(); }); mini.addEventListener('pointermove', e => { if (miniDown) miniGo(e); }); ['pointerup', 'pointercancel'].forEach(t => mini.addEventListener(t, () => { miniDown = false; }));
-function fit() { flyTo((WX0 + WX1) / 2, (WY0 + WY1) / 2, fitZoom()); }
+function fit() { flyTo((WX0 + WX1) / 2, (WY0 + WY1) / 2, fitZoom()); whole = true; }
 const zoomBtn = f => { const z = Math.max(zmin, Math.min(ZMAX, view.z * f)); flyTo(view.x, view.y, z); };
 $('zIn').addEventListener('click', () => zoomBtn(1.6)); $('zOut').addEventListener('click', () => zoomBtn(1 / 1.6)); $('zFit').addEventListener('click', fit); $('cardX').addEventListener('click', () => select(null));
 const press = (id, v) => $(id).setAttribute('aria-pressed', String(v));

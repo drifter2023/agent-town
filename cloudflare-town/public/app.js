@@ -137,10 +137,9 @@
   let viewerApi = null;
 
   function initViewer(plan) {
-    const WX0 = -W.ROWS * 32 - 64;
-    const WX1 = W.COLS * 32 + 64;
-    const WY0 = -340;
-    const WY1 = (W.COLS + W.ROWS) * 16 + 64;
+    // Maps with terrain height export elev, pick and BOUNDS
+    const elev = W.elev || (() => 0), RISE = Math.max(340, (W.MAXH || 0) + 130), SKIRT = W.BOUNDS ? 140 : 20;
+    const [WX0, WY0, WX1, WY1] = W.BOUNDS || [-W.ROWS * 32 - 64, -340, W.COLS * 32 + 64, (W.COLS + W.ROWS) * 16 + 64];
     const WW = WX1 - WX0;
     const WH = WY1 - WY0;
     const T = 512;
@@ -219,7 +218,7 @@
     const EMPTY = 1;
 
     function isEmpty(x0, y0, x1, y1) {
-      const c = [[x0 - 40, y0 - 20], [x1 + 40, y0 - 20], [x0 - 40, y1 + 340], [x1 + 40, y1 + 340]]
+      const c = [[x0 - 40, y0 - SKIRT], [x1 + 40, y0 - SKIRT], [x0 - 40, y1 + RISE], [x1 + 40, y1 + RISE]]
         .map(([sx, sy]) => [sx / 64 + sy / 32, sy / 32 - sx / 64]);
       return c.every(p => p[0] < 0) || c.every(p => p[1] < 0) || c.every(p => p[0] > W.COLS) || c.every(p => p[1] > W.ROWS);
     }
@@ -268,10 +267,17 @@
     const wyAt = py => (py - vh / 2) / view.z + view.y;
     const tileAt = (px, py) => {
       const x = wxAt(px), y = wyAt(py);
-      return [Math.floor(x / 64 + y / 32), Math.floor(y / 32 - x / 64)];
+      return W.pick ? W.pick(x, y) : [Math.floor(x / 64 + y / 32), Math.floor(y / 32 - x / 64)];
     };
-    const tp = (tx, ty) => [sx((tx - ty) * 32), sy((tx + ty) * 16)];
-    const isoWorld = (tx, ty) => [(tx - ty) * 32, (tx + ty) * 16];
+    const isoWorld = (tx, ty) => [(tx - ty) * 32, (tx + ty) * 16 - elev(tx, ty)];
+    const tp = (tx, ty) => { const p = isoWorld(tx, ty); return [sx(p[0]), sy(p[1])]; };
+    /** points along a straight grid line, following the ground when the map has height */
+    const ground = (ax, ay, bx, by) => {
+      if (!W.elev) return [tp(ax, ay), tp(bx, by)];
+      const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay)), p = [];
+      for (let i = 0; i <= n; i++) p.push(tp(ax + (bx - ax) * i / n, ay + (by - ay) * i / n));
+      return p;
+    };
 
     function clamp() {
       view.z = Math.max(zmin, Math.min(ZMAX, view.z));
@@ -349,12 +355,12 @@
       const a = [];
       W.REGIONS.forEach(r => a.push({ text: r.name, x: r.x, y: r.y, region: true, pri: r.big ? 0 : 3 }));
       W.zones.slice().sort((p, q) => q.W * q.H - p.W * p.H).forEach(z =>
-        a.push({ text: z.t === 'emp' ? z.owner : z.label, x: z.X + z.W / 2, y: z.Y + z.H / 2, zone: z, pri: z.t === 'emp' ? 5 : 1 })
+        a.push({ text: z.t === 'emp' ? z.owner : z.label, x: z.X + z.W / 2, y: z.Y + z.H / 2, zone: z, pri: z.t === 'emp' ? 5 : z.mark ? 0.5 : 1 })
       );
       W.STREETS.forEach(s => a.push({ text: s.name, x: s.x, y: s.y, street: true, pri: 4 }));
       return a.sort((p, q) => p.pri - q.pri);
     })();
-    const widths = new Map();
+    const widths = new Map(), MARKED = W.zones.some(z => z.mark);
 
     function drawLabels() {
       const placed = [];
@@ -366,6 +372,7 @@
       ctx.lineJoin = 'round';
       for (const l of LABELS) {
         if (l.street && view.z < 0.3) continue;
+        if (l.zone && MARKED && view.z < 0.14 && !l.zone.mark) continue;
         if (l.zone && l.zone.t === 'emp' && view.z < 0.22) continue;
         const p = tp(l.x, l.y);
         if (p[0] < -60 || p[1] < -20 || p[0] > vw + 60 || p[1] > vh + 20) continue;
@@ -418,10 +425,11 @@
         ctx.moveTo(a[0], a[1]);
         ctx.lineTo(b[0], b[1]);
       };
+      const run = p => { for (let i = 1; i < p.length; i++) seg(p[i - 1], p[i]); };
       const pass = (st, lw, alpha) => {
         ctx.beginPath();
-        for (let x = 0; x <= W.COLS; x += st) seg(tp(x, 0), tp(x, W.ROWS));
-        for (let y = 0; y <= W.ROWS; y += st) seg(tp(0, y), tp(W.COLS, y));
+        for (let x = 0; x <= W.COLS; x += st) run(ground(x, 0, x, W.ROWS));
+        for (let y = 0; y <= W.ROWS; y += st) run(ground(0, y, W.COLS, y));
         ctx.globalAlpha = alpha;
         ctx.lineWidth = lw;
         ctx.strokeStyle = colors.grid;
@@ -435,7 +443,8 @@
     function drawSel() {
       if (!sel || !sel.zone) return;
       const z = sel.zone;
-      const p = [tp(z.X, z.Y), tp(z.X + z.W, z.Y), tp(z.X + z.W, z.Y + z.H), tp(z.X, z.Y + z.H)];
+      const X1 = z.X + z.W, Y1 = z.Y + z.H;
+      const p = [].concat(ground(z.X, z.Y, X1, z.Y), ground(X1, z.Y, X1, Y1), ground(X1, Y1, z.X, Y1), ground(z.X, Y1, z.X, z.Y));
       ctx.beginPath();
       p.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
       ctx.closePath();
@@ -845,7 +854,7 @@
     function goZone(z) {
       followId = null;
       const cx = (z.X + z.W / 2 - z.Y - z.H / 2) * 32;
-      const cy = (z.X + z.W / 2 + z.Y + z.H / 2) * 16;
+      const cy = (z.X + z.W / 2 + z.Y + z.H / 2) * 16 - elev(z.X + z.W / 2, z.Y + z.H / 2);
       flyTo(cx, cy - 20, Math.max(0.55, Math.min(1.15, Math.min(vw, vh) / ((z.W + z.H) * 42))));
       selectItem({ zone: z });
     }
@@ -894,7 +903,7 @@
     const anchorZone = W.zones.find(z => z.style === 'trainstation' || z.t === 'com') || W.zones[0];
     if (anchorZone) {
       view.x = (anchorZone.X + anchorZone.W / 2 - anchorZone.Y - anchorZone.H / 2) * 32;
-      view.y = (anchorZone.X + anchorZone.W / 2 + anchorZone.Y + anchorZone.H / 2) * 16;
+      view.y = (anchorZone.X + anchorZone.W / 2 + anchorZone.Y + anchorZone.H / 2) * 16 - elev(anchorZone.X + anchorZone.W / 2, anchorZone.Y + anchorZone.H / 2);
       clamp();
     }
     baseFlat();

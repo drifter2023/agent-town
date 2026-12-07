@@ -27,6 +27,21 @@ assert.ok(path.length > 0, 'Expected non-empty cross-town path');
 for (const [px, py] of path) assert.ok(grid.isWalkable(px, py), `Non-walkable step (${px},${py})`);
 assert.ok(elapsed < 50, `Expected fast pathfinding, took ${elapsed} ms`);
 
+// 2b. Every zone is reachable from every other one, on connected steps that never cross a building
+let routes = 0;
+for (const a of DEFAULT_PLAN.zones) for (const b of DEFAULT_PLAN.zones) {
+  if (a === b) continue;
+  const from = grid.zoneWalkableSpot(a), to = grid.zoneWalkableSpot(b), steps = grid.findPath(...from, ...to, 1000);
+  let [x, y] = from;
+  for (const [nx, ny] of steps) {
+    assert.ok(grid.isWalkable(nx, ny) && Math.max(Math.abs(nx - x), Math.abs(ny - y)) === 1, `Broken step on ${a.label} -> ${b.label} at ${nx},${ny}`);
+    [x, y] = [nx, ny];
+  }
+  assert.deepEqual([x, y], to, `${a.label} -> ${b.label} stops at ${x},${y}`);
+  routes++;
+}
+console.log(`[2b/5] ${routes} zone-to-zone routes connected`);
+
 // 3. Routine brain 60-minute simulation + senses check
 const sim = createInitialState(DEFAULT_PLAN, grid);
 assert.equal(sim.residents.length, 10);

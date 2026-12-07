@@ -27,13 +27,13 @@ for (const f of [`${slug}-zone-map.html`, `${slug}-world-map.html`]) {
   console.log('SYNTAX_OK:', f, `(${js.length} chars)`);
 }
 
-// 2. Load World directly in Node vm (using pixel-engine + kitcore + zone-elements + world-runtime)
+// 2. Load World directly in Node vm (pixel-engine + kitcore + zone-elements + the world runtime; designed towns add the art kit and use the diorama runtime)
 const plan = JSON.parse(fs.readFileSync(path.join(mapDir, 'plan.json'), 'utf8'));
 delete plan.svgVectors;
 const pixelEngine = fs.readFileSync(path.join(REPO, 'pixel-art/pixel-engine.js'), 'utf8');
 const kitcore = fs.readFileSync(path.join(REPO, 'world-map/build/kitcore.js'), 'utf8');
 const zoneKit = fs.readFileSync(path.join(REPO, 'zone-kit/zone-elements.js'), 'utf8');
-const worldRuntime = fs.readFileSync(path.join(REPO, 'maps/scripts/world-runtime.js'), 'utf8');
+const worldRuntime = (plan.hgt ? ['kamakura-kit.js', 'diorama-runtime.js'] : ['world-runtime.js']).map(f => fs.readFileSync(path.join(REPO, 'maps/scripts', f), 'utf8')).join('\n');
 
 const sandbox = {
   console, Math, Array, Object, Set, Map, Uint8Array, Int16Array, Float32Array, JSON, parseInt, parseFloat, isFinite, String, Number,
@@ -51,6 +51,19 @@ this.__EXPORT__ = { World, PixelArt: window.PixelArt, setOUT: v => { OUT = v; } 
 vm.runInNewContext(code, sandbox, { filename: `${slug}-world-eval.js` });
 const { World, PixelArt } = sandbox.__EXPORT__;
 console.log(`WORLD_OK: ${World.COLS}x${World.ROWS} tiles, ${World.zones.length} zones, ${World.OBJ.length} objects`, World.counts);
+
+// Designed towns: nothing may overlap, and buildings need level ground
+if (plan.hgt) {
+  const seen = new Map(), bad = [], solid = /^(house|shop|block|hall|gate|pagoda|buddha|station|halt|market|kura|school|cityhall|library|b:)/;
+  for (let p = 0; p < plan.objs.length; p += 7) {
+    const [k, x, y, w, h] = plan.objs.slice(p, p + 5), id = plan.objKinds[k]; if (w < .5 || h < .5) continue; // fences sit on tile edges
+    let lo = 1e9, hi = -1e9;
+    for (let j = y; j <= y + h; j++) for (let i = x; i <= x + w; i++) { const z = World.H[j * (World.COLS + 1) + i]; lo = Math.min(lo, z); hi = Math.max(hi, z); if (i < x + w && j < y + h) { const t = j * World.COLS + i; if (seen.has(t)) bad.push(`${id} at ${x},${y} overlaps ${seen.get(t)}`); seen.set(t, id); } }
+    if (solid.test(id) && hi - lo > 2) bad.push(`${id} at ${x},${y} stands on a slope of ${hi - lo}px`);
+  }
+  if (bad.length) { console.error('LAYOUT_FAILED:\n  ' + bad.join('\n  ')); process.exit(1); }
+  console.log(`LAYOUT_OK: ${plan.objs.length / 7} placed objects, no overlaps, all buildings on level ground, highest point ${World.MAXH}px`);
+}
 
 // Pure Node PNG encoder (RGBA -> PNG)
 function encodeRGBAtoPNG(rgba, w, h) {
@@ -105,12 +118,11 @@ function fillBg(pctx, hex) {
   pctx.fillRect(0, 0, pctx.width, pctx.height);
 }
 
-// 3a. Render full isometric NES 8-bit overview (600x360)
-const WX0 = -World.ROWS * 32 - 40, WX1 = World.COLS * 32 + 40;
-const WY0 = -180, WY1 = (World.COLS + World.ROWS) * 16 + 40;
+// 3a. Render the full isometric NES 8-bit overview
+const [WX0, WY0, WX1, WY1] = World.BOUNDS || [-World.ROWS * 32 - 40, -180, World.COLS * 32 + 40, (World.COLS + World.ROWS) * 16 + 40];
 const WW = WX1 - WX0, WH = WY1 - WY0;
 {
-  const pw = 600, ph = Math.round(pw * WH / WW);
+  const pw = plan.hgt ? 1200 : 600, ph = Math.round(pw * WH / WW);
   const sc = pw / WW;
   const pctx = PixelArt.createPixelCtx(pw, ph, { palette: 'nes', dither: true, outline: false });
   fillBg(pctx, '#A8CCFF');
@@ -121,38 +133,22 @@ const WW = WX1 - WX0, WH = WY1 - WY0;
   console.log(`Rendered overview: ${outPath} (${pw}x${ph}, ${drawn} objs)`);
 }
 
-// 3b. Render zoomed NES 8-bit detail close-up centered on Komachi-dori / Kamakura Station!
-{
-  // Focus near Kamakura Station & Komachi-dori (lot x~50, y~16 -> tile 150, 48)
-  const focusTx = 148, focusTy = 56;
-  const cx = (focusTx - focusTy) * 32, cy = (focusTx + focusTy) * 16;
-  const pw = 360, ph = 252; // native 0.5 scale -> 720x504 world px, then 2x upscale -> 720x504 crisp!
-  const sc = 0.5;
+// 3b. Render NES 8-bit close-ups at the native 0.5 scale, then upscale 2x so the pixels stay crisp
+function closeup(name, tx, ty, pw, ph) {
+  const cx = (tx - ty) * 32, cy = (tx + ty) * 16 - (World.elev ? World.elev(tx, ty) : 0), sc = 0.5;
   const pctx = PixelArt.createPixelCtx(pw, ph, { palette: 'nes', dither: true, outline: true });
   fillBg(pctx, '#A8CCFF');
   pctx.setTransform(sc, 0, 0, sc, pw / 2 - cx * sc, ph / 2 - cy * sc);
-  const x0 = cx - pw / (2 * sc), x1 = cx + pw / (2 * sc);
-  const y0 = cy - ph / (2 * sc), y1 = cy + ph / (2 * sc);
-  const drawn = World.render(pctx, x0, y0, x1, y1, 0);
+  const drawn = World.render(pctx, cx - pw / (2 * sc), cy - ph / (2 * sc), cx + pw / (2 * sc), cy + ph / (2 * sc), 0);
   const up = upscaleNearest(pctx.getBuffer(), pw, ph, 2);
-  const outPath = path.join(mapDir, `${slug}-closeup-8bit.png`);
+  const outPath = path.join(mapDir, `${slug}-${name}-8bit.png`);
   fs.writeFileSync(outPath, encodeRGBAtoPNG(up.data, up.w, up.h));
-  console.log(`Rendered close-up: ${outPath} (${up.w}x${up.h}, ${drawn} objs)`);
+  console.log(`Rendered ${name}: ${outPath} (${up.w}x${up.h}, ${drawn} objs)`);
 }
-
-// 3c. Render zoomed NES 8-bit detail close-up of Yuigahama Beach & Bay!
-{
-  const focusTx = 42, focusTy = 156;
-  const cx = (focusTx - focusTy) * 32, cy = (focusTx + focusTy) * 16;
-  const pw = 360, ph = 252, sc = 0.5;
-  const pctx = PixelArt.createPixelCtx(pw, ph, { palette: 'nes', dither: true, outline: true });
-  fillBg(pctx, '#A8CCFF');
-  pctx.setTransform(sc, 0, 0, sc, pw / 2 - cx * sc, ph / 2 - cy * sc);
-  const x0 = cx - pw / (2 * sc), x1 = cx + pw / (2 * sc);
-  const y0 = cy - ph / (2 * sc), y1 = cy + ph / (2 * sc);
-  const drawn = World.render(pctx, x0, y0, x1, y1, 0);
-  const up = upscaleNearest(pctx.getBuffer(), pw, ph, 2);
-  const outPath = path.join(mapDir, `${slug}-beach-8bit.png`);
-  fs.writeFileSync(outPath, encodeRGBAtoPNG(up.data, up.w, up.h));
-  console.log(`Rendered beach close-up: ${outPath} (${up.w}x${up.h}, ${drawn} objs)`);
+if (plan.hgt) {
+  closeup('closeup', 112, 62, 600, 400); // station, Komachi-dori and the shrine gate
+  closeup('beach', 70, 150, 700, 400); // Yuigahama beach and Benten Island
+} else {
+  closeup('closeup', 148, 56, 360, 252);
+  closeup('beach', 42, 156, 360, 252);
 }

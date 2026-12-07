@@ -21,6 +21,8 @@ npm run deploy            # deploy to Cloudflare
 ```
 
 ## Switching / Adding Towns
+A town keeps the plan it first started with in its Durable Object. To give a running town a new map, `POST` the bundled plan to `/api/town/:slug/plan` (this restarts its simulation).
+
 Re-bundle any town generated under `maps/<slug>/plan.json`:
 ```bash
 node scripts/bundle-kamakura.mjs <slug>

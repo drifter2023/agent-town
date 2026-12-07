@@ -12,6 +12,8 @@ export interface ZoneDef {
   style: string | null;
   kind: string;
   use: string;
+  /** Landmark: its label stays visible when the whole map is in view. */
+  mark?: number;
 }
 
 export interface TownPlan {
@@ -29,6 +31,18 @@ export interface TownPlan {
   zones: ZoneDef[];
   regions: Array<{ name: string; x: number; y: number; big?: boolean; water?: boolean }>;
   streets: Array<{ name: string; x: number; y: number }>;
+  // Designed towns only (maps/designs/): terrain height, bridges and placed objects for the diorama renderer.
+  hgtUnit?: number;
+  hgt?: number[];
+  deckKinds?: string[];
+  decks?: Array<Array<number | string>>;
+  objKinds?: string[];
+  objVars?: string[];
+  objs?: number[];
+  /** Run-length coded building footprints: residents walk around them. */
+  solidRle?: number[];
+  regInfo?: string[][];
+  areas?: Array<{ x: number; y: number; w: number; h: number; reg: number[]; name: string; use: string }>;
 }
 
 export interface Needs {

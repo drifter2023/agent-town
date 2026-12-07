@@ -1,18 +1,21 @@
 import type { TownPlan, ZoneDef } from './types.ts';
 
-// Tile vocabulary aligned with maps/scripts/world-runtime.js & world-map/build/world.js
+// Tile vocabulary aligned with maps/scripts/tile-names.js (append only: plans store tile indexes)
 export const TILE_NAMES = [
   'grass', 'meadow', 'sidewalk', 'road-x', 'road-y', 'crosswalk', 'crosswalk-y', 'junction',
   'manhole', 'plaza', 'dirt', 'water', 'lake', 'path', 'gravel', 'sand', 'sandp', 'shallow',
   'deep', 'boardwalk', 'bridge', 'bridge-y', 'desert', 'dune', 'snow', 'rock', 'rockp',
   'forest', 'forestp', 'farmland', 'wheat', 'rail-x', 'xing', 'pitch', 'tarmac', 'lawn', 'track', 'walk',
+  'rail-y', 'xing-y', 'rail-ne', 'rail-nw', 'rail-z', 'stone', 'stairs', 'stairs-x', 'wall', 'moss', 'zen', 'paddy',
+  'lane', 'promenade', 'f-sakura', 'f-maple', 'f-bamboo', 'f-cedar', 'alpine', 'path-x', 'track-x',
 ] as const;
 
-const SOLID_TILES = new Set<number>([11, 12, 17, 18]); // water, lake, shallow, deep
-const FAST_TILES = new Set<number>([2, 9, 13, 14, 19, 20, 21, 37]); // sidewalk, plaza, path, gravel, boardwalk, bridge
-const ROAD_TILES = new Set<number>([3, 4, 5, 6, 7, 8, 34]);
-const RAIL_TILES = new Set<number>([31, 32]);
-const OPAQUE_TILES = new Set<number>([25, 26, 27, 28]); // dense rock/forest
+const tiles = (...names: Array<(typeof TILE_NAMES)[number]>) => new Set<number>(names.map(n => TILE_NAMES.indexOf(n)));
+const SOLID_TILES = tiles('water', 'lake', 'shallow', 'deep', 'wall');
+const FAST_TILES = tiles('sidewalk', 'plaza', 'path', 'path-x', 'gravel', 'boardwalk', 'bridge', 'bridge-y', 'walk', 'stone', 'stairs', 'stairs-x', 'lane', 'promenade', 'track', 'track-x');
+const ROAD_TILES = tiles('road-x', 'road-y', 'crosswalk', 'crosswalk-y', 'junction', 'manhole', 'tarmac');
+const RAIL_TILES = tiles('rail-x', 'xing', 'rail-y', 'xing-y', 'rail-ne', 'rail-nw', 'rail-z');
+const OPAQUE_TILES = tiles('rock', 'rockp', 'forest', 'forestp', 'f-sakura', 'f-maple', 'f-bamboo', 'f-cedar');
 
 function decodeRle(rle: number[], out: Uint8Array): void {
   let p = 0;
@@ -67,6 +70,8 @@ export class TownGrid {
       this.cost[i] = solid ? 255 : FAST_TILES.has(t) ? 10 : ROAD_TILES.has(t) ? 15 : RAIL_TILES.has(t) ? 22 : 13;
     }
 
+    if (plan.solidRle) this.blockBuildings(plan.solidRle);
+
     // Tag tiles with owning zone index
     this.zones.forEach((z, zi) => {
       const x0 = z.x * this.lotScale;
@@ -104,9 +109,32 @@ export class TownGrid {
         }
         const li = ly * this.lotW + lx;
         this.lotWalkable[li] = ok >= 2 ? 1 : 0;
-        this.lotCost[li] = ok > 0 ? Math.round(sum / ok) : 255;
+        // Crowded lots cost more, so long routes follow streets and lanes instead of squeezing past houses
+        this.lotCost[li] = ok > 0 ? Math.round(sum / ok) + (plan.solidRle ? (this.lotScale * this.lotScale - ok) * 3 : 0) : 255;
       }
     }
+  }
+
+  /** Buildings cannot be walked through, and neither can pockets of ground that no street leads to. */
+  private blockBuildings(solidRle: number[]): void {
+    const n = this.cols * this.rows, seen = new Uint8Array(n), solid = new Uint8Array(n), queue = new Int32Array(n);
+    decodeRle(solidRle, solid);
+    for (let i = 0; i < n; i++) if (solid[i]) { this.walkable[i] = 0; this.cost[i] = 255; }
+    let best = 0, bestSize = 0, mark = 0;
+    for (let s = 0; s < n && mark < 254; s++) {
+      if (seen[s] || !this.walkable[s]) continue;
+      mark++;
+      let head = 0, tail = 0;
+      queue[tail++] = s; seen[s] = mark;
+      while (head < tail) {
+        const i = queue[head++], x = i % this.cols;
+        for (const j of [x > 0 ? i - 1 : -1, x < this.cols - 1 ? i + 1 : -1, i - this.cols, i + this.cols]) {
+          if (j >= 0 && j < n && !seen[j] && this.walkable[j]) { seen[j] = mark; queue[tail++] = j; }
+        }
+      }
+      if (tail > bestSize) { bestSize = tail; best = mark; }
+    }
+    for (let i = 0; i < n; i++) if (this.walkable[i] && seen[i] !== best) { this.walkable[i] = 0; this.cost[i] = 255; }
   }
 
   /** Total typed-array memory footprint in bytes (useful for DO RAM budgeting). */
@@ -211,9 +239,12 @@ export class TownGrid {
     let cx = sx, cy = sy;
     for (let i = 0; i < lotPath.length && out.length < maxSteps; i++) {
       const [lx, ly] = lotPath[i];
-      const tx = i === lotPath.length - 1 ? gx : Math.min(this.cols - 1, lx * this.lotScale + 1);
-      const ty = i === lotPath.length - 1 ? gy : Math.min(this.rows - 1, ly * this.lotScale + 1);
-      const stepPts = this.walkLine(cx, cy, tx, ty);
+      const last = i === lotPath.length - 1;
+      const [tx, ty] = last ? [gx, gy] : this.lotSpot(lx, ly);
+      let stepPts = this.walkLine(cx, cy, tx, ty);
+      const end = stepPts.length ? stepPts[stepPts.length - 1] : [cx, cy];
+      // A building in the way: go around it, or skip this waypoint and aim for the next one
+      if (end[0] !== tx || end[1] !== ty) stepPts = this.tileAStar(cx, cy, tx, ty, last ? 2500 : 220);
       for (const p of stepPts) {
         if (out.length >= maxSteps) break;
         out.push(p);
@@ -222,6 +253,17 @@ export class TownGrid {
       }
     }
     return out;
+  }
+
+  /** Walkable tile closest to the middle of a lot. */
+  private lotSpot(lx: number, ly: number): [number, number] {
+    const s = this.lotScale, mx = lx * s + 1, my = ly * s + 1;
+    let best: [number, number] = [Math.min(this.cols - 1, mx), Math.min(this.rows - 1, my)], bd = 1e9;
+    for (let y = ly * s; y < (ly + 1) * s; y++) for (let x = lx * s; x < (lx + 1) * s; x++) {
+      const d = Math.abs(x - mx) + Math.abs(y - my);
+      if (d < bd && this.isWalkable(x, y)) { bd = d; best = [x, y]; }
+    }
+    return best;
   }
 
   private nearestWalkable(x: number, y: number): [number, number] | null {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Strips heavy 2D SVG vectors from maps/<slug>/plan.json and writes a compact
- * runtime plan module into cloudflare-town/src/default-plan.ts (~45 KB).
+ * runtime plan module into cloudflare-town/src/default-plan.ts (~45 KB, or ~230 KB for a designed town).
  *
  * Usage: node scripts/bundle-kamakura.mjs [slug]
  */
@@ -39,10 +39,13 @@ const compact = {
     style: z.style || null,
     kind: z.kind || z.t,
     use: z.use || '',
+    ...(z.mark ? { mark: 1 } : {}),
   })),
   regions: raw.regions || [],
   streets: raw.streets || [],
 };
+// Designed towns also carry terrain height, bridges and every placed object
+for (const k of ['hgtUnit', 'hgt', 'deckKinds', 'decks', 'objKinds', 'objVars', 'objs', 'solidRle', 'regInfo', 'areas']) if (raw[k]) compact[k] = raw[k];
 
 const content = `// Auto-generated from maps/${slug}/plan.json by scripts/bundle-kamakura.mjs\nimport type { TownPlan } from './types.ts';\n\nexport const DEFAULT_PLAN: TownPlan = ${JSON.stringify(compact)};\n`;
 fs.writeFileSync(outPath, content);

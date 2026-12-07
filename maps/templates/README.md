@@ -28,5 +28,20 @@ This directory stores reusable real-world town templates calibrated to Agent Tow
    - `<slug>-zone-map.html` — standalone interactive 2D Zone Map
    - `<slug>-world-map.html` — standalone interactive isometric World Map (`Cartoon | Clean | 8-bit`)
 
+## Hand-Designed Towns
+A catalog entry with `"design": "<name>"` (currently `kamakura`) is built from `maps/designs/<name>/` instead of the OSM extract, with the same command and the same outputs:
+
+- `terrain.js` — the land: vertex heights, sea, lake, river, forests, street grid, rail and bridges.
+- `places.js` — the town: zones and every placed object. `put()` refuses overlaps, buildings on slopes, and objects on roads, rails or water; `generate-map.js` stops with a list if anything does not fit.
+- `maps/scripts/kamakura-kit.js` — the art kit (houses, shops, temples, torii, trees, trains); `maps/scripts/diorama-runtime.js` — the renderer with real terrain height. Plans without `hgt` keep using `world-runtime.js`.
+
+To go back to the OSM projection for a town, remove `design` from its entry. After changing a design, check it and refresh the Worker bundle:
+```bash
+node maps/scripts/generate-map.js kamakura
+node maps/scripts/verify-and-preview.js kamakura   # layout checks + 8-bit previews
+cd cloudflare-town && npm run bundle:plan && npm run build:web && npm test
+```
+New tile kinds go at the end of `maps/scripts/tile-names.js`, and into `diorama-runtime.js` and `cloudflare-town/src/map-grid.ts` in the same order.
+
 ## Adding Another Real-World Town
 Append a new entry to `catalog.json` with a `~1.43:1` bounding box (`[south, west, north, east]`, ~1.5–2.2 km wide), then run `fetch-osm.py <slug>` and `generate-map.js <slug>`.
