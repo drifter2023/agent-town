@@ -4,11 +4,11 @@
 //
 // A = {
 //   t(key, vars), canvas, mini,
-//   clock()      -> { text, minute, day }
+//   clock()      -> { text, minute, day, sky?: { kind, label, note }, event? }   sky and event are lines of the time plate, left out if absent
 //   roster()     -> [{ id, name, role, color, state, act, place }]      state: asleep | home | work | walk | talk | out
-//   detail(id)   -> { name, sub, act, mind, needs: [{ label, v }], facts: [[label, value]] }
-//   log(id|null) -> { rev, list: [{ t, k, group, color, text() }] }     oldest first; group: day | talk | news
-//   diary(id)    -> [{ day, text }]
+//   detail(id)   -> { name, sub, act, mind, needs: [{ label, v }], facts: [[label, value]], mood?, source?: 'ai' | 'routine', friends?: [{ name, tier, v, color }] }
+//   log(id|null) -> { rev, list: [{ t, k, group, color, text(), lines?: [{ name, text }] }] }     oldest first; group: day | talk | news
+//   diary(id)    -> [{ day, text }]   (diaryRev, if given, changes whenever a page does)
 //   time(tick)   -> '2:41 PM', dayOf(tick) -> 3
 //   portrait(canvas, id), look() -> a string that changes when portraits must be redrawn
 //   hit(px, py)  -> { resident: id, model } | { object, model } | null
@@ -85,7 +85,7 @@ function create(A) {
     if (mine) renderWho(who);
     once('filters', t('ob.f.all') + st.filter, () => put($$('filters'), GROUPS.map(g => { const b = el('button', null, t('ob.f.' + g)); b.type = 'button'; press(b, st.filter === g); b.addEventListener('click', () => { st.filter = g; st.limit = 80; render(); }); return b; })));
     const id = mine ? who.id : null, log = A.log(id), today = A.clock().day;
-    once('book', [id, st.filter, st.limit, log.rev, today, t('ob.none')].join('|'), () => {
+    once('book', [id, st.filter, st.limit, log.rev, today, A.diaryRev ? A.diaryRev() : '', t('ob.none')].join('|'), () => {
       const sc = $$('bookScroll'), before = sc.scrollHeight, at = sc.scrollTop;
       const all = log.list.filter(e => st.filter === 'all' || e.group === st.filter), kids = [], diary = {}; let day = null, n = 0;
       if (mine) for (const d of A.diary(id)) diary[d.day] = d.text;
@@ -96,7 +96,9 @@ function create(A) {
           if (diary[d] && st.filter === 'all') { const q = el('li', 'diary'); q.append(el('b', null, t('ob.diary')), el('span', null, diary[d])); kids.push(q); }
         }
         const li = el('li', 'ev ' + e.group + (e.k === 'mind' ? ' mind' : '')), dot = el('i'); if (e.color) dot.style.background = e.color;
-        li.append(el('time', null, A.time(e.t)), dot, el('span', null, e.text())); kids.push(li);
+        const body = el('div'); body.append(el('span', null, e.text()));
+        if (mine && e.lines && e.lines.length) { const d = el('div', 'said'); for (const l of e.lines) { const p = el('p'); p.append(el('b', null, l.name), ' ', l.text); d.append(p); } body.append(d); } // on a resident's own page: what was said
+        li.append(el('time', null, A.time(e.t)), dot, body); kids.push(li);
       }
       if (!n) kids.push(el('li', 'empty', t('ob.none')));
       put($$('events'), kids); $$('more').hidden = all.length <= n;
@@ -105,21 +107,30 @@ function create(A) {
   }
   function renderWho(r) {
     const box = $$('who'), d = A.detail(r.id);
-    once('whoShape', [r.id, A.look(), t('ob.now'), st.follow === r.id].join('|'), () => {
+    once('whoShape', [r.id, A.look(), t('ob.now'), st.follow === r.id, d.facts.length, d.friends ? d.friends.length : -1].join('|'), () => {
       const head = el('div', 'who-head'), c = el('canvas'), tx = el('div'), h = el('h3'), sub = el('p'); c.width = 192; c.height = 240; A.portrait(c, r.id); tx.append(h, sub);
       if (st.follow !== r.id) { const b = el('button', 'again', t('ob.again')); b.type = 'button'; b.addEventListener('click', () => follow(r.id)); tx.append(b); }
       head.append(c, tx);
-      const now = el('section', 'nowbox'), doing = el('p', 'doing'), mind = el('p', 'mind'); now.append(el('h4', null, t('ob.now')), doing, mind);
+      const now = el('section', 'nowbox'), doing = el('p', 'doing'), mind = el('p', 'mind'); const tags = el('div', 'tags'), mood = el('span', 'mood'), src = el('span', 'src'); tags.append(mood, src);
+      now.append(el('h4', null, t('ob.now')), doing, mind, tags);
+      const pals = d.friends ? el('div', 'pals') : null, bonds = (d.friends || []).map(() => { const w = el('div', 'pal'), n = el('b'), k = el('span'), tr = el('div'), i = el('i'); tr.append(i); w.append(n, k, tr); pals.append(w); return { n, k, i }; });
+      if (pals) { pals.prepend(el('h4', null, t('ob.friends'))); if (!bonds.length) pals.append(el('p', null, t('ob.noFriends'))); }
       const needs = el('div', 'needs'), bars = d.needs.map(() => { const w = el('div', 'need'), l = el('span'), lb = el('span'), v = el('b'), tr = el('div'), i = el('i'); l.append(lb, v); tr.append(i); w.append(l, tr); needs.append(w); return { w, lb, v, i }; });
       const facts = el('dl', 'facts'), vals = d.facts.map(() => { const a = el('dt'), b = el('dd'); facts.append(a, b); return [a, b]; });
-      put(box, [head, now, needs, facts, el('h4', 'past', t('ob.before'))]); st.who = { h, sub, doing, mind, bars, vals };
+      put(box, [head, now, needs, pals, facts, el('h4', 'past', t('ob.before'))]); st.who = { h, sub, doing, mind, bars, vals, mood, src, tags, bonds };
     });
     const w = st.who; text(w.h, d.name); text(w.sub, d.sub); text(w.doing, d.act); text(w.mind, d.mind ? t('ob.mind') + ': ' + d.mind : ''); w.mind.hidden = !d.mind;
+    w.tags.hidden = !d.mood && !d.source; text(w.mood, d.mood || ''); w.mood.className = 'mood ' + String(d.mood || '').toLowerCase(); w.mood.hidden = !d.mood;
+    w.src.hidden = !d.source; if (d.source) { text(w.src, t('ob.mind.' + d.source)); w.src.className = 'src ' + d.source; w.src.setAttribute('title', t('ob.mindTitle.' + d.source)); }
+    (d.friends || []).forEach((f, i) => { const b = w.bonds[i]; if (!b) return; text(b.n, f.name); text(b.k, f.tier); b.i.style.width = f.v + '%'; b.i.style.background = f.color; });
     d.needs.forEach((n, i) => { const b = w.bars[i], v = Math.round(n.v); text(b.lb, n.label); text(b.v, String(v)); b.i.style.width = v + '%'; b.w.className = 'need' + (v < 30 ? ' low' : ''); });
     d.facts.forEach((f, i) => { if (w.vals[i]) { text(w.vals[i][0], f[0]); text(w.vals[i][1], f[1]); } });
   }
   function renderClock() {
     const c = A.clock(); text($$('clock'), c.text); $$('dayNow').style.left = (c.minute / 14.4).toFixed(2) + '%';
+    const s = $$('sky'), h = $$('happening'); s.hidden = !c.sky; h.hidden = !c.event;
+    if (c.sky) { $$('skyIcon').className = c.sky.kind; text($$('skyName'), c.sky.label); text($$('skyNote'), c.sky.note || ''); }
+    if (c.event) text(h, c.event);
   }
   function render() { renderClock(); const list = A.roster(); renderRoster(list); renderBook(list); }
   function refresh() { st.sig = {}; render(); if (st.hover) drawTip(true); } // after a language or look change

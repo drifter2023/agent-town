@@ -169,6 +169,7 @@ ${kit('shell.html').replace('<!--LOOK-->', look)}
 <div class="loading" id="loading">Opening the town…</div>
 <script src="/engine.js"></script>
 <script src="/observer.js"></script>
+<script src="/atmosphere.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

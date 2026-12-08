@@ -50,6 +50,12 @@ h1{font:600 16px/1.2 var(--display);color:var(--soft);overflow:hidden;text-overf
   background:linear-gradient(90deg,#2B2C5E 0 19%,#E58F6C 24%,#9FD4F2 31%,#BFE6F8 50%,#9FD4F2 70%,#F0A05E 76%,#6B4A86 81%,#2B2C5E 88% 100%)}
 .daybar i{position:absolute;top:-5px;width:6px;height:17px;margin-left:-3px;border-radius:3px;background:var(--gold);border:1.5px solid #2C2338}
 .rate{font-size:12px;color:var(--soft);cursor:default}
+.sky{display:flex;align-items:center;gap:7px;font-size:13px;margin-bottom:3px;white-space:nowrap}
+.sky b{font-weight:600} .sky span{color:var(--soft);font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.sky i{flex:none;width:13px;height:13px;border:1.5px solid var(--edge);border-radius:50%;background:#F7CF5A}
+.sky i.night{background:#F3EEFA;box-shadow:inset -4px 0 0 #6B6A9A} .sky i.breeze{background:#9FD4F2;border-radius:50% 50% 50% 0}
+.sky i.overcast{background:#B5BBC8;border-radius:7px 7px 4px 4px} .sky i.rain{background:#5B8FD6;border-radius:0 50% 50% 50%;transform:rotate(45deg)} .sky i.sakura{background:#F6AFC8;border-radius:50% 0}
+.happening{font-size:12px;color:var(--ink);margin-bottom:3px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 
 /* residents */
 .roster{display:flex;flex-direction:column;min-height:0;flex:0 1 auto;overflow:hidden}
@@ -92,6 +98,14 @@ h2{font:600 17px/1.2 var(--display)}
 .nowbox h4{margin:0 0 3px;font:600 12px/1.2 var(--body);color:var(--soft)}
 .nowbox .doing{font:600 16px/1.3 var(--display);text-wrap:balance}
 .nowbox .mind{margin-top:5px;font-size:13px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tags span{font:600 11.5px/1 var(--body);padding:4px 8px;border-radius:99px;border:1.5px solid currentColor}
+.mood{color:var(--on)} .mood:is(.tired,.hungry,.lonely){color:var(--busy)} .mood.inspired{color:var(--link)}
+.src{color:var(--soft);cursor:help} .src.ai{color:var(--link)} .src.ai::before{content:'';display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:1px;transform:rotate(45deg) translateY(-1px);background:currentColor}
+.pals{margin-top:12px;font-size:13px} .pals h4{margin:0 0 4px;font:600 12px/1.2 var(--body);color:var(--soft)}
+.pal{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;margin-bottom:5px} .pal b{font-weight:600} .pal span{color:var(--soft);font-size:12px}
+.pal div{grid-column:1/-1;height:4px;border-radius:2px;background:var(--well);overflow:hidden} .pal i{display:block;height:100%}
+.said{margin:4px 0 2px;padding-left:9px;border-left:2px solid var(--rule);font-size:12.5px;color:var(--soft)} .said b{font-weight:600;color:var(--ink)} .said p{margin-top:2px}
 .needs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 16px;margin-top:12px}
 .need span{display:flex;justify-content:space-between;font-size:12px;color:var(--soft)}
 .need span b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
@@ -153,6 +167,7 @@ h2{font:600 17px/1.2 var(--display)}
   .left .plate{position:absolute;top:max(8px,env(safe-area-inset-top,0px));left:8px;width:min(236px,58vw);padding:8px 11px}
   .clock{font-size:19px} .rate{font-size:11.5px} .daybar{height:8px;margin:5px 0}
   .daybar i{height:14px}
+  .sky{font-size:12px;margin-bottom:2px} .sky span,.happening{display:none}
   .mini-box{position:absolute;top:max(8px,env(safe-area-inset-top,0px));right:8px;width:min(150px,36vw)}
   .roster,.book{position:absolute;left:8px;right:8px;bottom:calc(var(--dock,56px) + 16px);height:42dvh;display:none}
   .hud.show-roster .roster,.hud.show-book .book{display:flex}

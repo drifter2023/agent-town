@@ -15,6 +15,8 @@
 //   tenants(o) -> [{ name, home, asleep }] who lives in a home
 //   last(o)    -> { name, time }          the latest visit, used when nobody is there
 //   news()     -> the latest headline in town
+//   weather    'sunny' | 'breeze' | 'overcast' | 'rain' | 'sakura'   (left out: no weather, every status as before)
+//   timer(o)   -> the minute at which the lights of an empty home go off, or null while they are off
 // =====================================================================
 const TownLens = (() => {
 // key = English | Chinese | category | behaviour [from to]. A leading * marks a building.
@@ -392,7 +394,7 @@ const STR = {
     home: 'Home', food: 'Food and drink', shop: 'Shop', school: 'Education', health: 'Health', civic: 'Public service', transit: 'Transport', fun: 'Leisure', work: 'Industry', utility: 'Utility',
     nature: 'Nature', street: 'Street furniture', vehicle: 'Vehicle', landmark: 'Landmark', faith: 'Shrine and temple', lot: 'Building lot', farm: 'Farm', animal: 'Animal', thing: 'Object',
     openTill: 'Open until {t}', openAlways: 'Open day and night', closedTill: 'Closed, opens at {t}',
-    allAsleep: 'Everyone home is asleep', someHome: '{n} of {m} at home', nobodyHome: 'Nobody home', vacant: 'Vacant, no residents',
+    allAsleep: 'Everyone home is asleep', someHome: '{n} of {m} at home', nobodyHome: 'Nobody home', vacant: 'Vacant, no residents', vacantLit: 'Vacant, lights on a timer until {t}',
     hereNow: 'Here now', livesHere: 'Lives here', beside: 'Beside it', noneHere: 'Nobody here right now', noneNear: 'Nobody beside it', last: 'Last visit: {name}, {t}',
     isHome: 'at home', isAsleep: 'asleep', isOut: 'out',
     lit: 'Lit until {t}', unlit: 'Off, lights up at {t}', free: 'Free', usedBy: 'In use by {who}', passBy: '{who} passing by', idle: 'Idle',
@@ -403,13 +405,14 @@ const STR = {
     flowing: 'Running until {t}', dry: 'Switched off until {t}', water: 'Flowing', burning: 'Burning until {t}', embers: 'Cold, lit again at {t}',
     solar: 'Generating at {n}%', solarOff: 'No sun, generating nothing', turning: 'Turning in the wind', kite: 'Flying', kiteDown: 'Reeled in for the night', dryOut: 'Laundry out to dry', dryIn: 'Laundry taken in',
     starsOn: 'Dome open, watching the stars', starsOff: 'Dome closed until {t}',
+    wetSeat: 'Wet from the rain', shelter: 'Keeping {who} dry', wetTree: 'Dripping in the rain', wetPlant: 'Drinking in the rain', petals: 'Petals drifting down', wetLaundry: 'Laundry taken in, it is raining', harbored: 'Staying in, rain on the bay', windy: 'Spinning in the sea breeze', cloudy: 'Cloudy, generating at {n}%', dryHere: 'Dry in here while it rains',
   },
   zh: {
     sep: '、',
     home: '住宅', food: '餐饮', shop: '商店', school: '教育', health: '医疗', civic: '公共服务', transit: '交通', fun: '休闲', work: '工业', utility: '公用设施',
     nature: '自然', street: '街道设施', vehicle: '交通工具', landmark: '地标', faith: '神社与寺庙', lot: '建设用地', farm: '农场', animal: '动物', thing: '物品',
     openTill: '营业中，到{t}', openAlways: '全天开放', closedTill: '已关门，{t}开门',
-    allAsleep: '在家的都睡着了', someHome: '{m}人中有{n}人在家', nobodyHome: '没人在家', vacant: '空置，没有住户',
+    allAsleep: '在家的都睡着了', someHome: '{m}人中有{n}人在家', nobodyHome: '没人在家', vacant: '空置，没有住户', vacantLit: '空置，定时灯亮到{t}',
     hereNow: '现在在这里', livesHere: '住户', beside: '旁边', noneHere: '现在没人', noneNear: '旁边没人', last: '上次来访：{name}，{t}',
     isHome: '在家', isAsleep: '睡着了', isOut: '外出',
     lit: '亮着，到{t}', unlit: '熄灭，{t}亮起', free: '空闲', usedBy: '{who}正在使用', passBy: '{who}正经过', idle: '闲置',
@@ -420,6 +423,7 @@ const STR = {
     flowing: '喷水中，到{t}', dry: '已关闭，{t}开启', water: '水流不息', burning: '燃烧中，到{t}', embers: '已熄灭，{t}再点燃',
     solar: '发电功率{n}%', solarOff: '没有阳光，未发电', turning: '随风转动', kite: '正在飞', kiteDown: '夜里收起来了', dryOut: '晾着衣物', dryIn: '衣物已收',
     starsOn: '圆顶打开，正在观星', starsOff: '圆顶关闭，{t}打开',
+    wetSeat: '被雨淋湿了', shelter: '正为{who}挡雨', wetTree: '在雨中滴着水', wetPlant: '正喝着雨水', petals: '花瓣正飘落', wetLaundry: '下雨了，衣物已收', harbored: '海湾有雨，停着不出', windy: '在海风中飞转', cloudy: '多云，发电功率{n}%', dryHere: '外面下雨，里面干爽',
   },
 };
 const fmt = (lang, k, v) => { const s = (STR[lang] || STR.en)[k] || STR.en[k] || k; return v ? s.replace(/\{(\w+)\}/g, (m, q) => (q in v ? v[q] : m)) : s; };
@@ -450,12 +454,13 @@ function describe(o, ctx) {
   const near = e.building ? [] : call('near', []), still = near.filter(p => p.still), who = a => a.slice(0, 2).map(p => p.name).join(L('sep')) + (a.length > 2 ? ' +' + (a.length - 2) : '');
   const set = (tone, k, v) => { out.tone = tone; out.status = L(k, v); };
   const hours = (onK, offK) => within(min, e.from, e.to) ? set('on', onK, { t: tm(e.to) }) : set('off', offK, { t: tm(e.from) });
-  const dark = isDark(min);
+  const dark = isDark(min), sky = ctx.weather || '', wet = sky === 'rain';
 
   switch (e.beh) {
     case 'home': {
       const ten = call('tenants', []), inn = ten.filter(p => p.home);
-      if (!ten.length) set('off', 'vacant');
+      const off = ten.length ? null : call('timer', null);
+      if (!ten.length) off != null ? set('idle', 'vacantLit', { t: tm(off) }) : set('off', 'vacant');
       else if (!inn.length) set('off', 'nobodyHome');
       else if (inn.every(p => p.asleep)) set('idle', 'allAsleep');
       else set('on', 'someHome', { n: inn.length, m: ten.length });
@@ -467,30 +472,30 @@ function describe(o, ctx) {
     case 'always': set('on', 'openAlways'); break;
     case 'beacon': case 'lamp': dark ? set('on', 'lit', { t: tm(NIGHT_OFF) }) : set('off', 'unlit', { t: tm(NIGHT_ON) }); break;
     case 'stars': within(min, 20 * 60, 4 * 60) ? set('on', 'starsOn') : set('off', 'starsOff', { t: tm(20 * 60) }); break;
-    case 'seat': case 'play': case 'use': still.length ? set('busy', 'usedBy', { who: who(still) }) : near.length ? set('on', 'passBy', { who: who(near) }) : set('idle', 'free'); break;
+    case 'seat': case 'play': case 'use': still.length ? set('busy', 'usedBy', { who: who(still) }) : near.length ? set('on', 'passBy', { who: who(near) }) : set('idle', wet && e.beh !== 'use' ? 'wetSeat' : 'free'); break;
     case 'stall': hours('openTill', 'closedTill'); break;
     case 'stop': case 'run': hours('running', 'offDuty'); break;
     case 'duty': hours('staffed', 'unstaffed'); break;
     case 'works': hours('working', 'stopped'); break;
     case 'gate': hours('gateOpen', 'gateShut'); break;
-    case 'tree': still.length && !dark ? set('busy', 'treeWho', { who: who(still) }) : set(dark ? 'off' : 'on', dark ? 'treeNight' : 'treeDay'); break;
+    case 'tree': wet ? (still.length ? set('busy', 'shelter', { who: who(still) }) : set('on', 'wetTree')) : sky === 'sakura' && /sakura|blossom/.test(e.key) ? set('on', 'petals') : still.length && !dark ? set('busy', 'treeWho', { who: who(still) }) : set(dark ? 'off' : 'on', dark ? 'treeNight' : 'treeDay'); break;
     case 'flower': dark ? set('off', 'bloomNight') : set('on', 'bloomDay'); break;
-    case 'plant': dark ? set('off', 'plantNight') : set('on', 'plantDay'); break;
+    case 'plant': wet ? set('on', 'wetPlant') : dark ? set('off', 'plantNight') : set('on', 'plantDay'); break;
     case 'daylife': case 'nightlife': { const up = (e.beh === 'nightlife') === dark; up ? (near.length ? set('busy', 'watching', { who: who(near) }) : set('on', 'awake')) : set('off', 'napping'); break; }
     case 'den': dark ? set('off', 'napping') : set('on', 'awake'); break;
     case 'parked': set('idle', 'parked'); break;
     case 'moored': set('idle', 'moored'); break;
-    case 'sail': dark ? set('off', 'anchored') : set('on', 'sailing'); break;
+    case 'sail': wet && !dark ? set('idle', 'harbored') : dark ? set('off', 'anchored') : set('on', 'sailing'); break;
     case 'standby': set('on', 'standby'); break;
     case 'service': set('on', 'inService'); break;
-    case 'wind': set('on', 'turning'); break;
+    case 'wind': set('on', sky === 'breeze' ? 'windy' : 'turning'); break;
     case 'flow': set('on', 'water'); break;
     case 'clock': set('on', 'clock', { t: tm(min) }); break;
     case 'fountain': within(min, 360, 1380) ? set('on', 'flowing', { t: tm(1380) }) : set('off', 'dry', { t: tm(360) }); break;
     case 'fire': within(min, 1080, 60) ? set('on', 'burning', { t: tm(60) }) : set('off', 'embers', { t: tm(1080) }); break;
-    case 'solar': { const n = sunPct(min); n ? set('on', 'solar', { n }) : set('off', 'solarOff'); break; }
+    case 'solar': { const grey = wet || sky === 'overcast', n = Math.round(sunPct(min) * (wet ? 0.2 : grey ? 0.45 : 1)); n ? set('on', grey ? 'cloudy' : 'solar', { n }) : set('off', 'solarOff'); break; }
     case 'kite': dark ? set('off', 'kiteDown') : set('on', 'kite'); break;
-    case 'laundry': dark ? set('off', 'dryIn') : set('on', 'dryOut'); break;
+    case 'laundry': wet ? set('off', 'wetLaundry') : dark ? set('off', 'dryIn') : set('on', 'dryOut'); break;
     case 'sale': set('on', 'sale'); break;
     case 'sold': set('off', 'sold'); break;
     case 'news': { const n = ctx.news ? ctx.news() : ''; set(n ? 'on' : 'idle', n ? 'latest' : 'noNews'); out.note = n || ''; break; }
@@ -499,6 +504,7 @@ function describe(o, ctx) {
   if (e.building) {
     out.people = call('here', []);
     out.peopleLabel = out.people.length ? L('hereNow') : '';
+    if (wet && out.people.length && out.tone === 'on') out.note = L('dryHere');
     if (!out.people.length) { const l = call('last', null); out.note = L('noneHere') + (l ? '\n' + L('last', { name: l.name, t: l.time }) : ''); }
   } else {
     out.people = near;
@@ -563,5 +569,5 @@ function pick(W, wx, wy, zoom) {
   for (const o of list) { const r = paints(W, g, o, wx, wy, k); if (r === 2) return o; if (r === 1 && !close) close = o; }
   return close;
 }
-return { CAT, STR, keyOf, entry, isBuilding, describe, pick, footprint, distTo, isDark, inPrism };
+return { CAT, STR, keyOf, entry, isBuilding, describe, pick, footprint, distTo, isDark, inPrism, within };
 })();

@@ -7,6 +7,9 @@
     "directory": "./public",
     "binding": "ASSETS"
   },
+  // Workers AI gives the residents words of their own now and then (src/llm.ts). No key needed; without it they live by routine.
+  // Optional vars: "AI_MODEL" (another Workers AI text model, or "off") and "AI_DAILY_CALLS" (default "1000").
+  "ai": { "binding": "AI" },
   "vars": {
     "DEFAULT_TOWN": "kamakura"
   },

@@ -22,6 +22,8 @@
       </div>
       <time class="clock" id="clock" aria-live="off">Day 1, 6:00 AM</time>
       <div class="daybar" id="dayBar" role="img" data-i18n-aria="ob.dayAria" aria-label="Time of day"><i id="dayNow"></i></div>
+      <p class="sky" id="sky" hidden><i id="skyIcon" aria-hidden="true"></i><b id="skyName"></b><span id="skyNote"></span></p>
+      <p class="happening" id="happening" hidden></p>
       <p class="rate" id="rate" data-i18n="ob.rate" data-i18n-title="ob.rateTitle">1 town minute = 1 real second</p>
     </header>
 
@@ -89,6 +91,7 @@
 <div class="loading" id="loading">Opening the town…</div>
 <script src="/engine.js"></script>
 <script src="/observer.js"></script>
+<script src="/atmosphere.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

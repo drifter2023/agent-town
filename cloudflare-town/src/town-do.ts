@@ -1,11 +1,13 @@
 import type { Env, JournalEntry, TickDiff, TownPlan } from './types.ts';
 import { DEFAULT_PLAN } from './default-plan.ts';
 import { TownGrid } from './map-grid.ts';
-import { REAL_MS_PER_GAME_MINUTE, buildSnapshot, createInitialState, formatTime, reviveState, stepSimulation, viewResidents, type SimState } from './sim.ts';
+import { REAL_MS_PER_GAME_MINUTE, buildSnapshot, createInitialState, diariesOf, eventShown, formatTime, reviveState, stepSimulation, viewResidents, type SimState } from './sim.ts';
+import { seedOf, weatherAt } from './life.ts';
+import { AI_DAILY_CALLS, DEFAULT_MODEL, aiRunner, applyAnswer, buildAsk, callModel, freshBudget, mayCall, nextJob, noteFailure, readAnswer, type AiRun } from './llm.ts';
 
 const IDLE_ALARM_MS = 60_000; // nobody is watching: work through the same minutes in batches, at the same wall-clock pace
 const MAX_GAP_TICKS = 600; // a town that could not run for longer than this (an outage) goes on from where it was instead of racing ahead
-const SAVE_EVERY_TICKS = 10; // the simulation is deterministic, so the few minutes since the last save are simply lived again
+const SAVE_EVERY_TICKS = 10; // the routine mind is deterministic, so the few minutes since the last save are simply lived again; what the AI mind says is saved at once
 const MAX_TRAIL = 60;
 
 function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
@@ -27,6 +29,7 @@ export function planId(plan: TownPlan): string {
  * 1 Durable Object per Town (SQLite-backed). The town lives by itself; everybody else can only watch:
  * - Every route is a GET, and a WebSocket message can ask for nothing but a pong.
  * - Time is tied to the wall clock by an anchor (real ms -> tick). 1 game minute = 1 real second, whatever the alarms do.
+ * - While somebody watches, the AI mind may be asked for words now and then (llm.ts). Nothing here ever waits for it.
  * - With viewers connected, an alarm fires on every second and pushes a TickDiff over Hibernatable WebSockets.
  */
 export class TownDurableObject {
@@ -37,9 +40,17 @@ export class TownDurableObject {
   private anchor = { ms: 0, tick: 0 };
   private savedTick = 0;
   private mapId = '';
+  private slug = '';
+  private budget = freshBudget();
+  private thinking = false;
+  private sentDiaries = -1;
+  private readonly env: Env;
+  private readonly ai: AiRun | null;
 
-  constructor(ctx: DurableObjectState, _env: Env) {
+  constructor(ctx: DurableObjectState, env: Env) {
     this.ctx = ctx;
+    this.env = env;
+    this.ai = aiRunner(env);
   }
 
   private ensureReady(): void {
@@ -62,10 +73,13 @@ export class TownDurableObject {
     // A town saved on another map cannot go on here: its residents would stand in walls and the lake. It starts again at day 1.
     this.mapId = planId(this.plan);
     const savedOn = getKv<string>('map') ?? (savedPlan ? planId(savedPlan) : this.mapId);
-    const saved = savedOn === this.mapId ? reviveState(getKv('sim'), this.plan) : null;
+    const saved = savedOn === this.mapId ? reviveState(getKv('sim'), this.plan, this.grid) : null;
     const sim = saved ?? createInitialState(this.plan, this.grid);
     this.anchor = (saved && getKv<{ ms: number; tick: number }>('anchor')) || { ms: Date.now(), tick: sim.tick };
     this.sim = sim;
+    this.sentDiaries = sim.diaryRev;
+    this.budget = { ...freshBudget(), ...getKv<Partial<typeof this.budget>>('ai') };
+    this.slug ||= getKv<string>('slug') ?? '';
     this.save();
   }
 
@@ -120,10 +134,37 @@ export class TownDurableObject {
       tick: sim.tick,
       day,
       timeStr,
-      residents: viewResidents(sim).map(r => ({ ...r, trail: trails.get(r.id)!.slice(-MAX_TRAIL) })),
+      weather: weatherAt(sim.tick, seedOf(this.plan!.slug)),
+      event: eventShown(sim.tick, this.plan!),
+      residents: viewResidents(sim, this.plan!).map(r => ({ ...r, trail: trails.get(r.id)!.slice(-MAX_TRAIL) })),
       newJournal,
+      ...(sim.diaryRev !== this.sentDiaries ? { diaries: diariesOf(sim) } : {}),
     };
+    this.sentDiaries = sim.diaryRev;
     this.broadcast(diff);
+    this.think();
+  }
+
+  /**
+   * Starts at most one call to the AI mind and returns at once. The answer is applied between two ticks (a Durable Object runs one
+   * piece of JavaScript at a time), and only if it is valid and the moment has not passed.
+   */
+  private think(): void {
+    if (!this.ai || this.thinking || !this.ctx.getWebSockets().length) return;
+    if (this.slug !== (this.env.DEFAULT_TOWN || 'kamakura')) return; // anybody can open /api/town/<anything>: only the real town may spend
+    const now = Date.now(), b = this.budget, cap = Number(this.env.AI_DAILY_CALLS ?? AI_DAILY_CALLS);
+    if (!mayCall(b, now, Number.isFinite(cap) ? cap : AI_DAILY_CALLS)) return;
+    const sim = this.sim!, plan = this.plan!, job = nextJob(sim, now - b.lastAt), ask = job && buildAsk(job, sim, plan);
+    if (!job || !ask) return;
+    this.thinking = true; b.calls++; b.lastAt = now;
+    this.putKv('ai', b); // counted before it is made, so a restart can never lose count
+    void callModel(this.ai, this.env.AI_MODEL || DEFAULT_MODEL, ask)
+      .then(out => {
+        if (this.sim !== sim) return;
+        if (applyAnswer(job, readAnswer(out), sim, plan, ask.zones)) { b.fails = 0; this.save(); } else if (job.kind !== 'talk') noteFailure(b, 'invalid answer', Date.now());
+      })
+      .catch(e => { noteFailure(b, e, Date.now()); console.warn('AI mind:', String((e as Error)?.message ?? e).slice(0, 200)); })
+      .finally(() => { this.thinking = false; this.putKv('ai', b); });
   }
 
   /** The next alarm falls on the next full second of the anchor while somebody watches, so lateness never adds up. */
@@ -155,9 +196,11 @@ export class TownDurableObject {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return json({ error: 'This town can only be watched. Use GET.' }, 405, { allow: 'GET, HEAD' });
     }
+    const url = new URL(request.url);
+    const slug = url.pathname.match(/^\/api\/town\/([^/]+)/)?.[1]?.toLowerCase() ?? '';
+    if (slug && slug !== this.slug) { this.slug = slug; this.ensureReady(); this.putKv('slug', slug); } // an alarm after a restart has no URL to read it from
     this.syncClock();
 
-    const url = new URL(request.url);
     const path = url.pathname.replace(/^\/api\/town\/[^/]+/, '') || '/';
 
     // WebSocket upgrade (Hibernatable WebSocket API)

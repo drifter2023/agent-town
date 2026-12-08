@@ -27,7 +27,7 @@ $('townName').textContent = name; document.title = name + ' · Agent Town';
 
 const seen = new Map(); // resident id -> { x, y: where it is drawn, from, way: tiles still to walk, t0, preset }
 const WALK_MS = 1050; // a minute's walk is drawn over the second until the next update arrives
-let logRev = 0;
+let logRev = 0, diaryRev = 0;
 function walkTo(r, i, jump) {
   let v = seen.get(r.id); if (!v) { v = { x: r.x, y: r.y, preset: Engine.findPreset(r.name, r.species, i) }; seen.set(r.id, v); jump = true; }
   v.way = [];
@@ -45,8 +45,8 @@ function moveResidents(now) {
   }
 }
 function hear(m) {
-  if (m.type === 'snapshot') { const fresh = !town; town = { tick: m.snapshot.tick, residents: m.snapshot.residents, journal: m.snapshot.journal.slice() }; logRev++; town.residents.forEach((r, i) => walkTo(r, i, fresh)); }
-  else if (m.type === 'diff' && town) { town.tick = m.tick; town.residents = m.residents; if (m.newJournal.length) { town.journal = town.journal.concat(m.newJournal).slice(-800); logRev++; } town.residents.forEach((r, i) => walkTo(r, i, false)); }
+  if (m.type === 'snapshot') { const fresh = !town; town = { tick: m.snapshot.tick, residents: m.snapshot.residents, journal: m.snapshot.journal.slice(), weather: m.snapshot.weather || null, event: m.snapshot.event || null, diaries: m.snapshot.diaries || {} }; diaryRev++; logRev++; town.residents.forEach((r, i) => walkTo(r, i, fresh)); }
+  else if (m.type === 'diff' && town) { town.tick = m.tick; town.residents = m.residents; town.weather = m.weather || null; town.event = m.event || null; if (m.diaries) { town.diaries = m.diaries; diaryRev++; } if (m.newJournal.length) { town.journal = town.journal.concat(m.newJournal).slice(-800); logRev++; } town.residents.forEach((r, i) => walkTo(r, i, false)); }
   else return;
   if (UI) UI.render();
 }
@@ -60,13 +60,36 @@ const cam = { x: 0, y: 0, z: START_ZOOM, anim: null, chase: null };
 let dpr = 1, vw = 1280, vh = 800, moving = 0, edge = { l: 0, r: 0, t: 0, b: 0 }, UI = null;
 
 // Base overview canvas (1/8 scale)
-const base = document.createElement('canvas');
-base.width = Math.ceil(WW * BS);
-base.height = Math.ceil(WH * BS);
-const bctx = base.getContext('2d');
-let basePieces = [], baseTotal = 0;
+let base = null, bctx = null, basePieces = [];
+const bases = new Map(); // one per drawing style, so that switching back is instant
+function useBase() {
+  let b = bases.get(opt.style);
+  if (!b) {
+    const c = document.createElement('canvas'); c.width = Math.ceil(WW * BS); c.height = Math.ceil(WH * BS);
+    b = { c, g: c.getContext('2d'), pieces: [] }; b.g.fillStyle = opt.style === 'pixel' ? '#A8CCFF' : '#BFD9E6';
+    const any = bases.values().next().value; if (any) b.g.drawImage(any.c, 0, 0); // the other style stands in until this one is drawn
+    bases.set(opt.style, b); base = b.c; bctx = b.g; baseFlat(b); return;
+  }
+  base = b.c; bctx = b.g; basePieces = b.pieces;
+}
 
-function baseFlat() {
+// 8-bit drawing is plain JavaScript and slow (about 100 ms a tile), so a worker does it. Without workers the page draws the tiles itself.
+let worker = null, workerUp = false, jobs = 0; const waiting = new Map(), WORKER_JOBS = 2;
+try {
+  worker = new Worker('/pixel-worker.js'); worker.postMessage({ plan });
+  worker.onerror = () => { worker = null; workerUp = false; jobs = 0; waiting.clear(); if (opt.style === 'pixel') { bases.delete('pixel'); useBase(); } if (!lights) lights = Atmosphere.collect(W, TownLens); };
+  worker.onmessage = ({ data: d }) => {
+    if (d.ready) { workerUp = true; return; }
+    if (d.lights) { const back = a => a.map(x => ({ ...x, o: W.OBJ[x.o] })); lights = { windows: back(d.lights.windows), lamps: back(d.lights.lamps) }; return; }
+    const done = waiting.get(d.id); waiting.delete(d.id); jobs--; if (done) done(new ImageData(new Uint8ClampedArray(d.buf), d.w, d.h));
+  };
+} catch { worker = null; }
+let jobId = 0, lights = null;
+if (!worker) lights = Atmosphere.collect(W, TownLens);
+function pixelJob(w, h, m, box, mode, fine, done) { const id = ++jobId; jobs++; waiting.set(id, done); worker.postMessage({ id, w, h, m, box, mode, fine }); }
+
+function baseFlat(b) {
+  if (opt.style === 'pixel' && worker) { const g = b.g; pixelJob(base.width, base.height, [BS, BS, -WX0 * BS, -WY0 * BS], [WX0, WY0, WX1, WY1], 1, true, im => g.putImageData(im, 0, 0)); basePieces = b.pieces = []; return; }
   bctx.setTransform(1, 0, 0, 1, 0, 0);
   bctx.clearRect(0, 0, base.width, base.height);
   if (opt.style === 'pixel' && window.PixelArt) {
@@ -78,7 +101,7 @@ function baseFlat() {
     bctx.setTransform(BS, 0, 0, BS, -WX0 * BS, -WY0 * BS);
     W.render(bctx, WX0, WY0, WX1, WY1, 2);
   }
-  basePieces = [];
+  basePieces = b.pieces = [];
   const nx = 8, ny = 5;
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
@@ -92,7 +115,6 @@ function baseFlat() {
     Math.hypot((a[0] + a[2]) / 2 - cx, (a[1] + a[3]) / 2 - cy) -
     Math.hypot((b[0] + b[2]) / 2 - cx, (b[1] + b[3]) / 2 - cy)
   );
-  baseTotal = basePieces.length;
 }
 
 function basePiece() {
@@ -121,7 +143,7 @@ function basePiece() {
 // Tile cache
 const cache = new Map(), pool = [];
 let wanted = [], cap = 64;
-const EMPTY = 1;
+const EMPTY = 1, isTile = v => typeof v === 'object';
 
 function isEmpty(x0, y0, x1, y1) {
   const c = [[x0 - 40, y0 - SKIRT], [x1 + 40, y0 - SKIRT], [x0 - 40, y1 + RISE], [x1 + 40, y1 + RISE]]
@@ -129,9 +151,17 @@ function isEmpty(x0, y0, x1, y1) {
   return c.every(p => p[0] < 0) || c.every(p => p[1] < 0) || c.every(p => p[0] > W.COLS) || c.every(p => p[1] > W.ROWS);
 }
 
-function makeTile(L, i, j) {
+const PENDING = 2; // on its way from the worker
+function makeTile(L, i, j, key) {
   const s = T / L, x0 = WX0 + i * s, y0 = WY0 + j * s;
   if (isEmpty(x0, y0, x0 + s, y0 + s)) return EMPTY;
+  if (opt.style === 'pixel' && worker) {
+    pixelJob(T, T, [L, L, -x0 * L, -y0 * L], [x0, y0, x0 + s, y0 + s], L <= 0.25 ? 1 : 0, true, im => {
+      if (cache.get(key) !== PENDING) return; const c = pool.pop() || document.createElement('canvas'); if (c.width !== T) { c.width = T; c.height = T; }
+      c.getContext('2d').putImageData(im, 0, 0); cache.set(key, c);
+    });
+    return PENDING;
+  }
   const c = pool.pop() || document.createElement('canvas');
   if (c.width !== T) { c.width = T; c.height = T; }
   if (opt.style === 'pixel' && window.PixelArt) {
@@ -158,12 +188,8 @@ function trim() {
   while (cache.size > cap) {
     const k = cache.keys().next().value, v = cache.get(k);
     cache.delete(k);
-    if (v !== EMPTY && pool.length < 16) pool.push(v);
+    if (isTile(v) && pool.length < 16) pool.push(v);
   }
-}
-function clearTiles() {
-  cache.forEach(v => { if (v !== EMPTY && pool.length < 16) pool.push(v); });
-  cache.clear();
 }
 
 
@@ -195,7 +221,7 @@ function moveCam(now) {
   const dt = clamp((now - lastFrame) / 1000, 0, 0.1); lastFrame = now;
   if (cam.anim) { cam.anim(now); return; }
   const c = cam.chase, v = c && seen.get(c.id); if (!v) return;
-  const p = iso(v.x + 0.5, v.y + 0.5), at = z => [p[0] - offX() / z, p[1] - 24 - offY() / z], f = (now - c.t0) / c.dur;
+  const p = iso(...spotOf(byId(c.id), v)), at = z => [p[0] - offX() / z, p[1] - 24 - offY() / z], f = (now - c.t0) / c.dur;
   if (f < 1) { const e = ease(Math.max(0, f)), z = mixLog(c.from.z, c.z, e), q = at(z); cam.z = z; cam.x = c.from.x + (q[0] - c.from.x) * e; cam.y = c.from.y + (q[1] - c.from.y) * e; moving = now; }
   else { const k = 1 - Math.exp(-dt * 9), q = at(cam.z); cam.x += (q[0] - cam.x) * k; cam.y += (q[1] - cam.y) * k; }
   keepIn();
@@ -263,13 +289,15 @@ function drawLabels() {
   }
 }
 function wrap(s, n) { const out = []; let line = ''; for (const w of s.split(' ')) { if (line && (line + ' ' + w).length > n) { out.push(line); line = w; } else line = line ? line + ' ' + w : w; } if (line) out.push(line); return out.slice(0, 3); }
+/** Where a resident is shown: a sleeper at their house, everybody else where they stand. The camera follows exactly this. */
+function spotOf(r, v) { return r && r.state === 'asleep' && homeOf.has(r.id) ? mid(homeOf.get(r.id)).map(n => n + 0.5) : [v.x + 0.5, v.y + 0.5]; }
 function drawResidents() {
   const fid = UI.following, list = town.residents.map(r => ({ r, v: seen.get(r.id) })).sort((a, b) => a.v.x + a.v.y - b.v.x - b.v.y), tags = [];
   for (const { r, v } of list) {
-    const inn = hidden(r, v), w = r.state === 'asleep' && homeOf.has(r.id) ? iso(...mid(homeOf.get(r.id)).map(n => n + 0.5)) : iso(v.x + 0.5, v.y + 0.5), p = toScreen(w[0], w[1]), me = r.id === fid; v.sx = null;
+    const inn = hidden(r, v), w = iso(...spotOf(r, v)), p = toScreen(w[0], w[1]), me = r.id === fid; v.sx = null;
     if (p[0] < -90 || p[1] < -110 || p[0] > vw + 90 || p[1] > vh + 90) continue;
     if (cam.z < 0.2) { ctx.beginPath(); ctx.arc(p[0], p[1], me ? 7 : 5, 0, Math.PI * 2); ctx.fillStyle = me ? '#F2C14E' : r.color; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#2C2338'; ctx.stroke(); v.sx = p[0]; v.sy = p[1]; if (me) tags.push([r, p, p[1] - 18]); continue; }
-    if (inn) { if (me) tags.push([r, p, p[1] - 40 * cam.z, true]); continue; }
+    if (inn) { if (me) { v.sx = p[0]; v.sy = p[1] - 24 * cam.z; tags.push([r, p, p[1] - 40 * cam.z, true]); } continue; }
     if (me) { ctx.beginPath(); ctx.ellipse(p[0], p[1], 17 * cam.z, 8.5 * cam.z, 0, 0, Math.PI * 2); ctx.strokeStyle = '#F2C14E'; ctx.lineWidth = Math.max(2, 3.5 * cam.z); ctx.stroke(); }
     const sp = opt.style === 'pixel' && Engine.getResidentSprite8Bit(v.preset);
     if (sp) { const k = cam.z / 0.5; ctx.imageSmoothingEnabled = false; ctx.drawImage(sp.canvas, Math.round(p[0] - sp.anchorX * k), Math.round(p[1] - sp.anchorY * k), Math.round(sp.w * k), Math.round(sp.h * k)); }
@@ -305,7 +333,18 @@ function drawGrid() { // single tiles up close, 3-tile plots further out, and al
   pass(W.CH, k >= 0.3 ? 2 : 1.4, 0.45);
 }
 function nightAmt() { const h = (town.tick % 1440) / 60; return h >= 20 || h < 5 ? 1 : h >= 18 ? (h - 18) / 2 : h < 6.5 ? (6.5 - h) / 1.5 : 0; }
-function draw() {
+// ---------- which windows are lit: exactly what the tooltips say ----------
+const TIMER_OFF = o => 1320 + o.s % 5 * 15; // an empty home has a lamp on a timer, off between 10 and 11 PM
+const timer = o => { const m = town.tick % 1440; return m >= 1080 && m < TIMER_OFF(o) ? TIMER_OFF(o) : null; };
+let litTick = -1, litBy = null;
+function litNow() { // per building and minute: 2 all windows, 1 a few, 0 none
+  if (litTick === town.tick) return litBy; litTick = town.tick;
+  const homes = new Map(); for (const r of town.residents) { const h = homeOf.get(r.id); if (h) homes.set(h, Math.max(homes.get(h) || 0, r.state === 'home' ? 2 : 0)); }
+  const level = new Map(), of = o => { const e = TownLens.entry(o); return e.beh === 'home' ? homes.has(o) ? homes.get(o) : timer(o) != null ? 1 : 0 : e.beh === 'open' ? (isOpen(o) ? 2 : 0) : e.beh === 'always' ? 2 : e.beh === 'beacon' ? 2 : 0; };
+  litBy = w => { let l = level.get(w.o); if (l === undefined) { l = of(w.o); level.set(w.o, l); } return l === 2 ? (w.n * 7 + w.o.i) % 5 > 0 : l === 1 && (w.n + w.o.i) % 3 === 0; };
+  return litBy;
+}
+function draw(now) {
   const k = cam.z * dpr, cw = cv.width, chh = cv.height, isPixel = opt.style === 'pixel', sky = isPixel ? '#A8CCFF' : '#BFD9E6';
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = sky; ctx.fillRect(0, 0, cw, chh);
   const dx = wx => (wx - cam.x) * k + cw / 2;
@@ -313,7 +352,7 @@ function draw() {
   ctx.imageSmoothingEnabled = !isPixel;
   ctx.drawImage(base, dx(WX0), dy(WY0), WW * k, WH * k);
 
-  wanted = [];
+  wanted = []; const sk = opt.style[1]; // tiles of all styles share the cache: 'a'rtoon, 'l'ean, 'i'xel
   if (k > BS * 1.25) {
     const lvls = isPixel ? PIXEL_LEVELS : LEVELS;
     const L = lvls.find(l => l >= k * 0.8) || lvls[lvls.length - 1];
@@ -325,24 +364,24 @@ function draw() {
     const j1 = Math.min(Math.ceil(WH / s) - 1, Math.floor((y1 - WY0) / s));
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
-        const key = L + ':' + i + ':' + j;
-        const t = touch(key);
+        const key = sk + L + ':' + i + ':' + j;
+        const t = touch(key); // tile
         const X = Math.round(dx(WX0 + i * s));
         const Y = Math.round(dy(WY0 + j * s));
         const X1 = Math.round(dx(WX0 + (i + 1) * s));
         const Y1 = Math.round(dy(WY0 + (j + 1) * s));
         if (t === EMPTY) continue;
-        if (t) { ctx.drawImage(t, X, Y, X1 - X, Y1 - Y); continue; }
-        wanted.push([L, i, j, key, Math.hypot(WX0 + (i + 0.5) * s - cam.x, WY0 + (j + 0.5) * s - cam.y)]);
-        const pL = L / 2, pk2 = pL + ':' + (i >> 1) + ':' + (j >> 1), pt = cache.get(pk2);
-        if (pt && pt !== EMPTY) {
+        if (t && t !== PENDING) { ctx.drawImage(t, X, Y, X1 - X, Y1 - Y); continue; }
+        if (!t) wanted.push([L, i, j, key, Math.hypot(WX0 + (i + 0.5) * s - cam.x, WY0 + (j + 0.5) * s - cam.y)]);
+        const pL = L / 2, pk2 = sk + pL + ':' + (i >> 1) + ':' + (j >> 1), pt = cache.get(pk2);
+        if (pt && isTile(pt)) {
           ctx.drawImage(pt, (i & 1) * T / 2, (j & 1) * T / 2, T / 2, T / 2, X, Y, X1 - X, Y1 - Y);
         } else {
           const cL = L * 2;
           for (let b = 0; b < 2; b++) {
             for (let a = 0; a < 2; a++) {
-              const ct = cache.get(cL + ':' + (i * 2 + a) + ':' + (j * 2 + b));
-              if (ct && ct !== EMPTY) {
+              const ct = cache.get(sk + cL + ':' + (i * 2 + a) + ':' + (j * 2 + b));
+              if (ct && isTile(ct)) {
                 const hx = Math.round(X + (X1 - X) * a / 2);
                 const hy = Math.round(Y + (Y1 - Y) * b / 2);
                 ctx.drawImage(ct, hx, hy, Math.round(X + (X1 - X) * (a + 1) / 2) - hx, Math.round(Y + (Y1 - Y) * (b + 1) / 2) - hy);
@@ -363,7 +402,10 @@ function draw() {
     ctx.lineWidth = 5; ctx.strokeStyle = '#2C2338'; ctx.stroke(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
   }
   const tags = drawResidents(), nt = nightAmt();
-  if (nt > 0) { ctx.fillStyle = `rgba(24,30,78,${0.4 * nt})`; ctx.fillRect(0, 0, vw, vh); }
+  const dark = TownLens.isDark(town.tick % 1440), view = { z: cam.z, vw, vh, x0: wxAt(0), y0: wyAt(0), x1: wxAt(vw), y1: wyAt(vh), sx: wx => (wx - cam.x) * cam.z + vw / 2, sy: wy => (wy - cam.y) * cam.z + vh / 2, style: opt.style, night: nt, glow: dark ? 0.45 + 0.55 * nt : 0, still: reduce };
+  if (nt > 0) { ctx.fillStyle = `rgba(24,30,78,${0.5 * nt})`; ctx.fillRect(0, 0, vw, vh); }
+  if (dark && lights) Atmosphere.night(ctx, view, lights, litNow());
+  if (town.weather) Atmosphere.weather(ctx, view, town.weather.kind, now);
   if (opt.labels) drawLabels();
   tags();
 
@@ -371,7 +413,7 @@ function draw() {
   mctx.setTransform(1, 0, 0, 1, 0, 0); mctx.imageSmoothingEnabled = !isPixel; mctx.fillStyle = sky; mctx.fillRect(0, 0, mw, mh); mctx.drawImage(base, 0, 0, mw, mh);
   const r = [(wxAt(edge.l) - WX0) / WW * mw, (wyAt(edge.t) - WY0) / WH * mh, (vw - edge.l - edge.r) / cam.z / WW * mw, (vh - edge.t - edge.b) / cam.z / WH * mh];
   mctx.lineWidth = 3.5 * dpr; mctx.strokeStyle = '#3B2F45'; mctx.strokeRect(...r); mctx.lineWidth = 1.5 * dpr; mctx.strokeStyle = '#FFFFFF'; mctx.strokeRect(...r);
-  for (const p of town.residents.slice().sort((a, b) => (a.id === fid) - (b.id === fid))) { const v = seen.get(p.id), w = iso(v.x + 0.5, v.y + 0.5), me = p.id === fid; mctx.beginPath(); mctx.arc((w[0] - WX0) / WW * mw, (w[1] - WY0) / WH * mh, (me ? 5.5 : 3.6) * dpr, 0, Math.PI * 2); mctx.fillStyle = me ? '#F2C14E' : p.color; mctx.fill(); mctx.lineWidth = 1.4 * dpr; mctx.strokeStyle = '#2C2338'; mctx.stroke(); }
+  for (const p of town.residents.slice().sort((a, b) => (a.id === fid) - (b.id === fid))) { const v = seen.get(p.id), w = iso(...spotOf(p, v)), me = p.id === fid; mctx.beginPath(); mctx.arc((w[0] - WX0) / WW * mw, (w[1] - WY0) / WH * mh, (me ? 5.5 : 3.6) * dpr, 0, Math.PI * 2); mctx.fillStyle = me ? '#F2C14E' : p.color; mctx.fill(); mctx.lineWidth = 1.4 * dpr; mctx.strokeStyle = '#2C2338'; mctx.stroke(); }
 }
 
 // ---------- what the observer interface reads ----------
@@ -388,12 +430,13 @@ const lens = () => ({
   near: o => town.residents.filter(r => { const v = seen.get(r.id); return !hidden(r, v) && TownLens.distTo(o, v.x, v.y) <= 1.5; }).map(person),
   tenants: o => town.residents.filter(r => homeOf.get(r.id) === o).map(r => ({ name: r.name, home: atHome(r), asleep: r.state === 'asleep' })),
   last: o => { const z = signed.get(o); if (z) for (let i = town.journal.length - 1; i >= 0; i--) { const e = town.journal[i]; if (e.zoneId === z.id && e.ids[0]) return { name: byId(e.ids[0]).name, time: time(e.tick) }; } return null; },
+  weather: town.weather && town.weather.kind, timer,
   news: () => { for (let i = town.journal.length - 1; i >= 0; i--) if (GROUP[town.journal[i].kind] !== 'day') return town.journal[i].text; return ''; },
 });
 function hit(px, py) {
   let best = null, bd = 1e9;
-  for (const r of town.residents) { const v = seen.get(r.id); if (v.sx == null) continue; const rx = Math.max(9, 17 * cam.z), ry = Math.max(9, 34 * cam.z), dx = Math.abs(px - v.sx) / rx, dy = Math.abs(py - v.sy) / ry; if (dx <= 1 && dy <= 1 && dx + dy < bd) { bd = dx + dy; best = r; } }
-  if (best) return { resident: best.id, model: { key: 'r:' + best.id, building: false, name: best.name, type: best.species, category: up(best.role), place: whereIs(best), tone: best.state === 'talk' ? 'busy' : best.state === 'walk' ? 'idle' : 'on', status: best.activity, peopleLabel: '', people: [], note: '' } };
+  for (const r of town.residents) { const v = seen.get(r.id); if (v.sx == null) continue; const rx = Math.max(9, 17 * cam.z), ry = Math.max(9, 34 * cam.z), dx = Math.abs(px - v.sx) / rx, dy = Math.abs(py - v.sy) / ry; const d = dx + dy - (r.id === UI.following ? 2 : 0); if (dx <= 1 && dy <= 1 && d < bd) { bd = d; best = r; } } // of several in reach, the one being followed
+  if (best) return { resident: best.id, model: { key: 'r:' + best.id, building: false, name: best.name, type: best.species, category: up(best.role), place: whereIs(best), tone: best.state === 'talk' ? 'busy' : best.state === 'walk' ? 'idle' : 'on', status: best.activity, peopleLabel: '', people: [], note: [best.mood && (best.sheltered ? `${best.mood}, keeping dry` : best.mood), best.thought && best.state !== 'talk' ? `“${best.thought}”` : ''].filter(Boolean).join('\n') } };
   const o = TownLens.pick(W, wxAt(px), wyAt(py), cam.z); return o ? { object: o, model: TownLens.describe(o, lens()) } : null;
 }
 function portrait(c, id) {
@@ -403,12 +446,17 @@ function portrait(c, id) {
 }
 const source = {
   t, canvas: cv, mini,
-  clock: () => ({ text: `Day ${dayOf(town.tick)}, ${time(town.tick)}`, minute: town.tick % 1440, day: dayOf(town.tick) }),
+  clock: () => {
+    const m = town.tick % 1440, w = town.weather, e = town.event, at = e && zoneById.get(e.zoneId);
+    return { text: `Day ${dayOf(town.tick)}, ${time(town.tick)}`, minute: m, day: dayOf(town.tick),
+      sky: w && { kind: w.kind === 'sunny' && TownLens.isDark(m) ? 'night' : w.kind, label: w.label, note: `until ${time(w.until)}` },
+      event: e && at ? (e.off ? `${e.name} called off, rain` : town.tick >= e.from ? `${e.name} at ${at.label}` : `${time(e.from)}: ${e.name} at ${at.label}`) : '' };
+  },
   roster: () => town.residents.map(r => ({ id: r.id, name: r.name, role: r.role, color: r.color, state: r.state, act: r.activity, place: whereIs(r) })),
-  detail: id => { const r = byId(id); return { name: r.name, sub: `${r.species} · ${r.role}`, act: r.activity, mind: '', needs: [['Food', 'hunger'], ['Energy', 'energy'], ['Company', 'social'], ['Fun', 'fun']].map(([label, k]) => ({ label, v: r.needs[k] })),
+  detail: id => { const r = byId(id); return { name: r.name, sub: `${r.species} · ${r.role}`, act: r.activity, mind: r.thought || '', mood: r.mood, source: r.mind, friends: (r.friends || []).map(f => ({ name: byId(f.id).name, tier: f.tier, v: f.v, color: byId(f.id).color })), needs: [['Food', 'hunger'], ['Energy', 'energy'], ['Company', 'social'], ['Fun', 'fun']].map(([label, k]) => ({ label, v: r.needs[k] })),
     facts: [['Where', whereIs(r)], ['Home', zoneById.get(r.homeZoneId).label], ['Works at', `${zoneById.get(r.workZoneId).label}, ${time(r.workFrom * 60)} to ${time(r.workTo * 60)}`], ['Coins', String(r.coins)], ['Last heard', r.heard || 'Nothing yet']] }; },
-  log: id => ({ rev: logRev, list: town.journal.filter(e => !id || e.ids.includes(id)).map(e => ({ t: e.tick, k: e.kind, group: GROUP[e.kind] || 'day', color: (byId(id || e.ids[0]) || {}).color, text: () => e.text })) }),
-  diary: () => [], time, dayOf, portrait, look: () => opt.style, hit,
+  log: id => ({ rev: logRev, list: town.journal.filter(e => !id || e.ids.includes(id)).map(e => ({ t: e.tick, k: e.kind, group: GROUP[e.kind] || 'day', color: (byId(id || e.ids[0]) || {}).color, text: () => e.text, lines: e.lines && e.lines.map(l => ({ name: (byId(l.id) || { name: '' }).name, text: l.text })) })) }),
+  diary: id => town.diaries[id] || [], diaryRev: () => diaryRev, time, dayOf, portrait, look: () => opt.style, hit,
   cam: { pan: (dx, dy) => setView(cam.x - dx / cam.z, cam.y - dy / cam.z), zoomAt, zoom: zoomBy, fit: () => flyTo((WX0 + WX1) / 2, (WY0 + WY1) / 2, fitZoom(), 600), halt: () => { cam.anim = null; }, mini: (fx, fy) => setView(WX0 + fx * WW - offX() / cam.z, WY0 + fy * WH - offY() / cam.z) },
   onFollow: chase, onLayout: () => { const was = edge; edge = UI ? UI.insets() : edge; resize(); if (!cam.chase) { cam.x += ((was.l - was.r) - (edge.l - edge.r)) / 2 / cam.z; keepIn(); } },
 };
@@ -433,13 +481,13 @@ for (const [attr, set] of [['data-i18n', (e, s) => { e.textContent = s; }], ['da
 setLive(true);
 UI = ObserverUI.create(source); edge = UI.insets();
 { // the opening view: the street where most residents work
-  const n = {}; for (const r of town.residents) n[r.workZoneId] = (n[r.workZoneId] || 0) + (zoneById.get(r.workZoneId).t === 'com' ? 1.5 : 1);
+  const n = {}; for (const r of town.residents) n[r.workZoneId] = (n[r.workZoneId] || 0) + (zoneById.get(r.workZoneId).t === 'com' ? 1.5 : 1) + (zoneById.get(r.workZoneId).mark ? 1 : 0);
   const z = zoneById.get(Object.keys(n).sort((a, b) => n[b] - n[a])[0]), c = iso(z.X + z.W / 2, z.Y + z.H / 2); cam.x = c[0] - offX() / cam.z; cam.y = c[1] - offY() / cam.z; keepIn();
 }
 function setStyle(s) {
   opt.style = s; pref.set('style', s); Engine.setOutlines(s !== 'clean'); cv.className = mini.className = s === 'pixel' ? 'pixelated' : '';
   for (const b of document.querySelectorAll('[data-style]')) b.setAttribute('aria-pressed', String(b.dataset.style === s));
-  clearTiles(); baseFlat(); UI.refresh();
+  useBase(); UI.refresh();
 }
 for (const b of document.querySelectorAll('[data-style]')) b.addEventListener('click', () => setStyle(b.dataset.style));
 for (const k of ['labels', 'grid']) {
@@ -450,10 +498,10 @@ UI.layout(); setStyle(opt.style); $('loading').remove();
 
 function frame() {
   requestAnimationFrame(frame); const now = performance.now();
-  moveResidents(now); moveCam(now); draw();
+  moveResidents(now); moveCam(now); draw(now);
   UI.hoverTick(now, cam.x.toFixed(1) + cam.y.toFixed(1) + cam.z.toFixed(3)); UI.zoomText(Math.round(cam.z * 100) + '%');
   const busy = now - moving < 120, budget = busy ? 7 : 14;
-  while (wanted.length && performance.now() - now < budget) { const [L, i, j, key] = wanted.shift(); if (!cache.has(key)) { cache.set(key, makeTile(L, i, j)); trim(); } }
+  while (wanted.length && performance.now() - now < budget && !(opt.style === 'pixel' && worker && (!workerUp || jobs >= WORKER_JOBS))) { const [L, i, j, key] = wanted.shift(); if (!cache.has(key)) { cache.set(key, makeTile(L, i, j, key)); trim(); } }
   if (!wanted.length && !busy && basePieces.length && performance.now() - now < budget) basePiece();
 }
 requestAnimationFrame(frame);

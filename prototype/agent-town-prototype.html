@@ -58,6 +58,12 @@ h1{font:600 16px/1.2 var(--display);color:var(--soft);overflow:hidden;text-overf
   background:linear-gradient(90deg,#2B2C5E 0 19%,#E58F6C 24%,#9FD4F2 31%,#BFE6F8 50%,#9FD4F2 70%,#F0A05E 76%,#6B4A86 81%,#2B2C5E 88% 100%)}
 .daybar i{position:absolute;top:-5px;width:6px;height:17px;margin-left:-3px;border-radius:3px;background:var(--gold);border:1.5px solid #2C2338}
 .rate{font-size:12px;color:var(--soft);cursor:default}
+.sky{display:flex;align-items:center;gap:7px;font-size:13px;margin-bottom:3px;white-space:nowrap}
+.sky b{font-weight:600} .sky span{color:var(--soft);font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.sky i{flex:none;width:13px;height:13px;border:1.5px solid var(--edge);border-radius:50%;background:#F7CF5A}
+.sky i.night{background:#F3EEFA;box-shadow:inset -4px 0 0 #6B6A9A} .sky i.breeze{background:#9FD4F2;border-radius:50% 50% 50% 0}
+.sky i.overcast{background:#B5BBC8;border-radius:7px 7px 4px 4px} .sky i.rain{background:#5B8FD6;border-radius:0 50% 50% 50%;transform:rotate(45deg)} .sky i.sakura{background:#F6AFC8;border-radius:50% 0}
+.happening{font-size:12px;color:var(--ink);margin-bottom:3px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 
 /* residents */
 .roster{display:flex;flex-direction:column;min-height:0;flex:0 1 auto;overflow:hidden}
@@ -100,6 +106,14 @@ h2{font:600 17px/1.2 var(--display)}
 .nowbox h4{margin:0 0 3px;font:600 12px/1.2 var(--body);color:var(--soft)}
 .nowbox .doing{font:600 16px/1.3 var(--display);text-wrap:balance}
 .nowbox .mind{margin-top:5px;font-size:13px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tags span{font:600 11.5px/1 var(--body);padding:4px 8px;border-radius:99px;border:1.5px solid currentColor}
+.mood{color:var(--on)} .mood:is(.tired,.hungry,.lonely){color:var(--busy)} .mood.inspired{color:var(--link)}
+.src{color:var(--soft);cursor:help} .src.ai{color:var(--link)} .src.ai::before{content:'';display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:1px;transform:rotate(45deg) translateY(-1px);background:currentColor}
+.pals{margin-top:12px;font-size:13px} .pals h4{margin:0 0 4px;font:600 12px/1.2 var(--body);color:var(--soft)}
+.pal{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;margin-bottom:5px} .pal b{font-weight:600} .pal span{color:var(--soft);font-size:12px}
+.pal div{grid-column:1/-1;height:4px;border-radius:2px;background:var(--well);overflow:hidden} .pal i{display:block;height:100%}
+.said{margin:4px 0 2px;padding-left:9px;border-left:2px solid var(--rule);font-size:12.5px;color:var(--soft)} .said b{font-weight:600;color:var(--ink)} .said p{margin-top:2px}
 .needs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 16px;margin-top:12px}
 .need span{display:flex;justify-content:space-between;font-size:12px;color:var(--soft)}
 .need span b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
@@ -161,6 +175,7 @@ h2{font:600 17px/1.2 var(--display)}
   .left .plate{position:absolute;top:max(8px,env(safe-area-inset-top,0px));left:8px;width:min(236px,58vw);padding:8px 11px}
   .clock{font-size:19px} .rate{font-size:11.5px} .daybar{height:8px;margin:5px 0}
   .daybar i{height:14px}
+  .sky{font-size:12px;margin-bottom:2px} .sky span,.happening{display:none}
   .mini-box{position:absolute;top:max(8px,env(safe-area-inset-top,0px));right:8px;width:min(150px,36vw)}
   .roster,.book{position:absolute;left:8px;right:8px;bottom:calc(var(--dock,56px) + 16px);height:42dvh;display:none}
   .hud.show-roster .roster,.hud.show-book .book{display:flex}
@@ -183,6 +198,8 @@ h2{font:600 17px/1.2 var(--display)}
       </div>
       <time class="clock" id="clock" aria-live="off">Day 1, 6:00 AM</time>
       <div class="daybar" id="dayBar" role="img" data-i18n-aria="ob.dayAria" aria-label="Time of day"><i id="dayNow"></i></div>
+      <p class="sky" id="sky" hidden><i id="skyIcon" aria-hidden="true"></i><b id="skyName"></b><span id="skyNote"></span></p>
+      <p class="happening" id="happening" hidden></p>
       <p class="rate" id="rate" data-i18n="ob.rate" data-i18n-title="ob.rateTitle">1 town minute = 1 real second</p>
     </header>
 
@@ -4288,6 +4305,7 @@ const OBSERVER_STR = {
     'ob.residents': 'Residents', 'ob.pick': 'Choose someone to follow', 'ob.free': 'Free camera', 'ob.freeOn': 'You are looking around freely',
     'ob.followRow': 'Follow {name}', 'ob.unfollowRow': 'Stop following {name}', 'ob.following': 'Following {name}', 'ob.stop': 'Stop following', 'ob.again': 'Follow again',
     'ob.history': 'History', 'ob.town': 'Town history', 'ob.bookTabs': 'Whose history to read', 'ob.now': 'Right now', 'ob.mind': 'Thinking', 'ob.before': 'Earlier', 'ob.where': 'Where', 'ob.mood': 'Mood', 'ob.purse': 'Coins', 'ob.friends': 'Friends', 'ob.noFriends': 'None yet', 'ob.brain': 'Brain',
+    'ob.mind.ai': 'AI mind', 'ob.mind.routine': 'Routine', 'ob.mindTitle.ai': 'Recent words and ideas come from a language model running with the town. Nobody can talk to it.', 'ob.mindTitle.routine': 'This resident is following their own routine.', 'ob.said': '{n} lines',
     'ob.f.aria': 'Show only', 'ob.f.all': 'All', 'ob.f.day': 'Daily life', 'ob.f.talk': 'Conversations', 'ob.f.news': 'News',
     'ob.today': 'Today, day {n}', 'ob.day': 'Day {n}', 'ob.diary': 'Diary', 'ob.more': 'Show earlier entries', 'ob.none': 'Nothing here yet. The town is just getting started.',
     'ob.tally': '{work} working, {out} out and about, {home} at home',
@@ -4302,6 +4320,7 @@ const OBSERVER_STR = {
     'ob.residents': '居民', 'ob.pick': '选一位居民来跟随', 'ob.free': '自由视角', 'ob.freeOn': '正在自由观看',
     'ob.followRow': '跟随{name}', 'ob.unfollowRow': '停止跟随{name}', 'ob.following': '正在跟随{name}', 'ob.stop': '停止跟随', 'ob.again': '重新跟随',
     'ob.history': '往事', 'ob.town': '小镇往事', 'ob.bookTabs': '查看谁的往事', 'ob.now': '此刻', 'ob.mind': '心里想着', 'ob.before': '之前', 'ob.where': '地点', 'ob.mood': '心情', 'ob.purse': '金币', 'ob.friends': '朋友', 'ob.noFriends': '还没有', 'ob.brain': '大脑',
+    'ob.mind.ai': 'AI思维', 'ob.mind.routine': '日常', 'ob.mindTitle.ai': '最近的话语和想法来自与小镇一起运行的语言模型。没有人能与它对话。', 'ob.mindTitle.routine': '这位居民正按自己的日常生活。', 'ob.said': '{n}句',
     'ob.f.aria': '只显示', 'ob.f.all': '全部', 'ob.f.day': '日常', 'ob.f.talk': '交谈', 'ob.f.news': '新鲜事',
     'ob.today': '今天，第{n}天', 'ob.day': '第{n}天', 'ob.diary': '日记', 'ob.more': '显示更早的记录', 'ob.none': '还没有记录，小镇才刚刚开始。',
     'ob.tally': '{work}人在工作，{out}人在外面，{home}人在家',
@@ -4327,6 +4346,8 @@ const OBSERVER_STR = {
 //   tenants(o) -> [{ name, home, asleep }] who lives in a home
 //   last(o)    -> { name, time }          the latest visit, used when nobody is there
 //   news()     -> the latest headline in town
+//   weather    'sunny' | 'breeze' | 'overcast' | 'rain' | 'sakura'   (left out: no weather, every status as before)
+//   timer(o)   -> the minute at which the lights of an empty home go off, or null while they are off
 // =====================================================================
 const TownLens = (() => {
 // key = English | Chinese | category | behaviour [from to]. A leading * marks a building.
@@ -4704,7 +4725,7 @@ const STR = {
     home: 'Home', food: 'Food and drink', shop: 'Shop', school: 'Education', health: 'Health', civic: 'Public service', transit: 'Transport', fun: 'Leisure', work: 'Industry', utility: 'Utility',
     nature: 'Nature', street: 'Street furniture', vehicle: 'Vehicle', landmark: 'Landmark', faith: 'Shrine and temple', lot: 'Building lot', farm: 'Farm', animal: 'Animal', thing: 'Object',
     openTill: 'Open until {t}', openAlways: 'Open day and night', closedTill: 'Closed, opens at {t}',
-    allAsleep: 'Everyone home is asleep', someHome: '{n} of {m} at home', nobodyHome: 'Nobody home', vacant: 'Vacant, no residents',
+    allAsleep: 'Everyone home is asleep', someHome: '{n} of {m} at home', nobodyHome: 'Nobody home', vacant: 'Vacant, no residents', vacantLit: 'Vacant, lights on a timer until {t}',
     hereNow: 'Here now', livesHere: 'Lives here', beside: 'Beside it', noneHere: 'Nobody here right now', noneNear: 'Nobody beside it', last: 'Last visit: {name}, {t}',
     isHome: 'at home', isAsleep: 'asleep', isOut: 'out',
     lit: 'Lit until {t}', unlit: 'Off, lights up at {t}', free: 'Free', usedBy: 'In use by {who}', passBy: '{who} passing by', idle: 'Idle',
@@ -4715,13 +4736,14 @@ const STR = {
     flowing: 'Running until {t}', dry: 'Switched off until {t}', water: 'Flowing', burning: 'Burning until {t}', embers: 'Cold, lit again at {t}',
     solar: 'Generating at {n}%', solarOff: 'No sun, generating nothing', turning: 'Turning in the wind', kite: 'Flying', kiteDown: 'Reeled in for the night', dryOut: 'Laundry out to dry', dryIn: 'Laundry taken in',
     starsOn: 'Dome open, watching the stars', starsOff: 'Dome closed until {t}',
+    wetSeat: 'Wet from the rain', shelter: 'Keeping {who} dry', wetTree: 'Dripping in the rain', wetPlant: 'Drinking in the rain', petals: 'Petals drifting down', wetLaundry: 'Laundry taken in, it is raining', harbored: 'Staying in, rain on the bay', windy: 'Spinning in the sea breeze', cloudy: 'Cloudy, generating at {n}%', dryHere: 'Dry in here while it rains',
   },
   zh: {
     sep: '、',
     home: '住宅', food: '餐饮', shop: '商店', school: '教育', health: '医疗', civic: '公共服务', transit: '交通', fun: '休闲', work: '工业', utility: '公用设施',
     nature: '自然', street: '街道设施', vehicle: '交通工具', landmark: '地标', faith: '神社与寺庙', lot: '建设用地', farm: '农场', animal: '动物', thing: '物品',
     openTill: '营业中，到{t}', openAlways: '全天开放', closedTill: '已关门，{t}开门',
-    allAsleep: '在家的都睡着了', someHome: '{m}人中有{n}人在家', nobodyHome: '没人在家', vacant: '空置，没有住户',
+    allAsleep: '在家的都睡着了', someHome: '{m}人中有{n}人在家', nobodyHome: '没人在家', vacant: '空置，没有住户', vacantLit: '空置，定时灯亮到{t}',
     hereNow: '现在在这里', livesHere: '住户', beside: '旁边', noneHere: '现在没人', noneNear: '旁边没人', last: '上次来访：{name}，{t}',
     isHome: '在家', isAsleep: '睡着了', isOut: '外出',
     lit: '亮着，到{t}', unlit: '熄灭，{t}亮起', free: '空闲', usedBy: '{who}正在使用', passBy: '{who}正经过', idle: '闲置',
@@ -4732,6 +4754,7 @@ const STR = {
     flowing: '喷水中，到{t}', dry: '已关闭，{t}开启', water: '水流不息', burning: '燃烧中，到{t}', embers: '已熄灭，{t}再点燃',
     solar: '发电功率{n}%', solarOff: '没有阳光，未发电', turning: '随风转动', kite: '正在飞', kiteDown: '夜里收起来了', dryOut: '晾着衣物', dryIn: '衣物已收',
     starsOn: '圆顶打开，正在观星', starsOff: '圆顶关闭，{t}打开',
+    wetSeat: '被雨淋湿了', shelter: '正为{who}挡雨', wetTree: '在雨中滴着水', wetPlant: '正喝着雨水', petals: '花瓣正飘落', wetLaundry: '下雨了，衣物已收', harbored: '海湾有雨，停着不出', windy: '在海风中飞转', cloudy: '多云，发电功率{n}%', dryHere: '外面下雨，里面干爽',
   },
 };
 const fmt = (lang, k, v) => { const s = (STR[lang] || STR.en)[k] || STR.en[k] || k; return v ? s.replace(/\{(\w+)\}/g, (m, q) => (q in v ? v[q] : m)) : s; };
@@ -4762,12 +4785,13 @@ function describe(o, ctx) {
   const near = e.building ? [] : call('near', []), still = near.filter(p => p.still), who = a => a.slice(0, 2).map(p => p.name).join(L('sep')) + (a.length > 2 ? ' +' + (a.length - 2) : '');
   const set = (tone, k, v) => { out.tone = tone; out.status = L(k, v); };
   const hours = (onK, offK) => within(min, e.from, e.to) ? set('on', onK, { t: tm(e.to) }) : set('off', offK, { t: tm(e.from) });
-  const dark = isDark(min);
+  const dark = isDark(min), sky = ctx.weather || '', wet = sky === 'rain';
 
   switch (e.beh) {
     case 'home': {
       const ten = call('tenants', []), inn = ten.filter(p => p.home);
-      if (!ten.length) set('off', 'vacant');
+      const off = ten.length ? null : call('timer', null);
+      if (!ten.length) off != null ? set('idle', 'vacantLit', { t: tm(off) }) : set('off', 'vacant');
       else if (!inn.length) set('off', 'nobodyHome');
       else if (inn.every(p => p.asleep)) set('idle', 'allAsleep');
       else set('on', 'someHome', { n: inn.length, m: ten.length });
@@ -4779,30 +4803,30 @@ function describe(o, ctx) {
     case 'always': set('on', 'openAlways'); break;
     case 'beacon': case 'lamp': dark ? set('on', 'lit', { t: tm(NIGHT_OFF) }) : set('off', 'unlit', { t: tm(NIGHT_ON) }); break;
     case 'stars': within(min, 20 * 60, 4 * 60) ? set('on', 'starsOn') : set('off', 'starsOff', { t: tm(20 * 60) }); break;
-    case 'seat': case 'play': case 'use': still.length ? set('busy', 'usedBy', { who: who(still) }) : near.length ? set('on', 'passBy', { who: who(near) }) : set('idle', 'free'); break;
+    case 'seat': case 'play': case 'use': still.length ? set('busy', 'usedBy', { who: who(still) }) : near.length ? set('on', 'passBy', { who: who(near) }) : set('idle', wet && e.beh !== 'use' ? 'wetSeat' : 'free'); break;
     case 'stall': hours('openTill', 'closedTill'); break;
     case 'stop': case 'run': hours('running', 'offDuty'); break;
     case 'duty': hours('staffed', 'unstaffed'); break;
     case 'works': hours('working', 'stopped'); break;
     case 'gate': hours('gateOpen', 'gateShut'); break;
-    case 'tree': still.length && !dark ? set('busy', 'treeWho', { who: who(still) }) : set(dark ? 'off' : 'on', dark ? 'treeNight' : 'treeDay'); break;
+    case 'tree': wet ? (still.length ? set('busy', 'shelter', { who: who(still) }) : set('on', 'wetTree')) : sky === 'sakura' && /sakura|blossom/.test(e.key) ? set('on', 'petals') : still.length && !dark ? set('busy', 'treeWho', { who: who(still) }) : set(dark ? 'off' : 'on', dark ? 'treeNight' : 'treeDay'); break;
     case 'flower': dark ? set('off', 'bloomNight') : set('on', 'bloomDay'); break;
-    case 'plant': dark ? set('off', 'plantNight') : set('on', 'plantDay'); break;
+    case 'plant': wet ? set('on', 'wetPlant') : dark ? set('off', 'plantNight') : set('on', 'plantDay'); break;
     case 'daylife': case 'nightlife': { const up = (e.beh === 'nightlife') === dark; up ? (near.length ? set('busy', 'watching', { who: who(near) }) : set('on', 'awake')) : set('off', 'napping'); break; }
     case 'den': dark ? set('off', 'napping') : set('on', 'awake'); break;
     case 'parked': set('idle', 'parked'); break;
     case 'moored': set('idle', 'moored'); break;
-    case 'sail': dark ? set('off', 'anchored') : set('on', 'sailing'); break;
+    case 'sail': wet && !dark ? set('idle', 'harbored') : dark ? set('off', 'anchored') : set('on', 'sailing'); break;
     case 'standby': set('on', 'standby'); break;
     case 'service': set('on', 'inService'); break;
-    case 'wind': set('on', 'turning'); break;
+    case 'wind': set('on', sky === 'breeze' ? 'windy' : 'turning'); break;
     case 'flow': set('on', 'water'); break;
     case 'clock': set('on', 'clock', { t: tm(min) }); break;
     case 'fountain': within(min, 360, 1380) ? set('on', 'flowing', { t: tm(1380) }) : set('off', 'dry', { t: tm(360) }); break;
     case 'fire': within(min, 1080, 60) ? set('on', 'burning', { t: tm(60) }) : set('off', 'embers', { t: tm(1080) }); break;
-    case 'solar': { const n = sunPct(min); n ? set('on', 'solar', { n }) : set('off', 'solarOff'); break; }
+    case 'solar': { const grey = wet || sky === 'overcast', n = Math.round(sunPct(min) * (wet ? 0.2 : grey ? 0.45 : 1)); n ? set('on', grey ? 'cloudy' : 'solar', { n }) : set('off', 'solarOff'); break; }
     case 'kite': dark ? set('off', 'kiteDown') : set('on', 'kite'); break;
-    case 'laundry': dark ? set('off', 'dryIn') : set('on', 'dryOut'); break;
+    case 'laundry': wet ? set('off', 'wetLaundry') : dark ? set('off', 'dryIn') : set('on', 'dryOut'); break;
     case 'sale': set('on', 'sale'); break;
     case 'sold': set('off', 'sold'); break;
     case 'news': { const n = ctx.news ? ctx.news() : ''; set(n ? 'on' : 'idle', n ? 'latest' : 'noNews'); out.note = n || ''; break; }
@@ -4811,6 +4835,7 @@ function describe(o, ctx) {
   if (e.building) {
     out.people = call('here', []);
     out.peopleLabel = out.people.length ? L('hereNow') : '';
+    if (wet && out.people.length && out.tone === 'on') out.note = L('dryHere');
     if (!out.people.length) { const l = call('last', null); out.note = L('noneHere') + (l ? '\n' + L('last', { name: l.name, t: l.time }) : ''); }
   } else {
     out.people = near;
@@ -4875,7 +4900,7 @@ function pick(W, wx, wy, zoom) {
   for (const o of list) { const r = paints(W, g, o, wx, wy, k); if (r === 2) return o; if (r === 1 && !close) close = o; }
   return close;
 }
-return { CAT, STR, keyOf, entry, isBuilding, describe, pick, footprint, distTo, isDark, inPrism };
+return { CAT, STR, keyOf, entry, isBuilding, describe, pick, footprint, distTo, isDark, inPrism, within };
 })();
 // =====================================================================
 // Observer interface: residents to follow, history, tooltips and camera input.
@@ -4883,11 +4908,11 @@ return { CAT, STR, keyOf, entry, isBuilding, describe, pick, footprint, distTo, 
 //
 // A = {
 //   t(key, vars), canvas, mini,
-//   clock()      -> { text, minute, day }
+//   clock()      -> { text, minute, day, sky?: { kind, label, note }, event? }   sky and event are lines of the time plate, left out if absent
 //   roster()     -> [{ id, name, role, color, state, act, place }]      state: asleep | home | work | walk | talk | out
-//   detail(id)   -> { name, sub, act, mind, needs: [{ label, v }], facts: [[label, value]] }
-//   log(id|null) -> { rev, list: [{ t, k, group, color, text() }] }     oldest first; group: day | talk | news
-//   diary(id)    -> [{ day, text }]
+//   detail(id)   -> { name, sub, act, mind, needs: [{ label, v }], facts: [[label, value]], mood?, source?: 'ai' | 'routine', friends?: [{ name, tier, v, color }] }
+//   log(id|null) -> { rev, list: [{ t, k, group, color, text(), lines?: [{ name, text }] }] }     oldest first; group: day | talk | news
+//   diary(id)    -> [{ day, text }]   (diaryRev, if given, changes whenever a page does)
 //   time(tick)   -> '2:41 PM', dayOf(tick) -> 3
 //   portrait(canvas, id), look() -> a string that changes when portraits must be redrawn
 //   hit(px, py)  -> { resident: id, model } | { object, model } | null
@@ -4964,7 +4989,7 @@ function create(A) {
     if (mine) renderWho(who);
     once('filters', t('ob.f.all') + st.filter, () => put($$('filters'), GROUPS.map(g => { const b = el('button', null, t('ob.f.' + g)); b.type = 'button'; press(b, st.filter === g); b.addEventListener('click', () => { st.filter = g; st.limit = 80; render(); }); return b; })));
     const id = mine ? who.id : null, log = A.log(id), today = A.clock().day;
-    once('book', [id, st.filter, st.limit, log.rev, today, t('ob.none')].join('|'), () => {
+    once('book', [id, st.filter, st.limit, log.rev, today, A.diaryRev ? A.diaryRev() : '', t('ob.none')].join('|'), () => {
       const sc = $$('bookScroll'), before = sc.scrollHeight, at = sc.scrollTop;
       const all = log.list.filter(e => st.filter === 'all' || e.group === st.filter), kids = [], diary = {}; let day = null, n = 0;
       if (mine) for (const d of A.diary(id)) diary[d.day] = d.text;
@@ -4975,7 +5000,9 @@ function create(A) {
           if (diary[d] && st.filter === 'all') { const q = el('li', 'diary'); q.append(el('b', null, t('ob.diary')), el('span', null, diary[d])); kids.push(q); }
         }
         const li = el('li', 'ev ' + e.group + (e.k === 'mind' ? ' mind' : '')), dot = el('i'); if (e.color) dot.style.background = e.color;
-        li.append(el('time', null, A.time(e.t)), dot, el('span', null, e.text())); kids.push(li);
+        const body = el('div'); body.append(el('span', null, e.text()));
+        if (mine && e.lines && e.lines.length) { const d = el('div', 'said'); for (const l of e.lines) { const p = el('p'); p.append(el('b', null, l.name), ' ', l.text); d.append(p); } body.append(d); } // on a resident's own page: what was said
+        li.append(el('time', null, A.time(e.t)), dot, body); kids.push(li);
       }
       if (!n) kids.push(el('li', 'empty', t('ob.none')));
       put($$('events'), kids); $$('more').hidden = all.length <= n;
@@ -4984,21 +5011,30 @@ function create(A) {
   }
   function renderWho(r) {
     const box = $$('who'), d = A.detail(r.id);
-    once('whoShape', [r.id, A.look(), t('ob.now'), st.follow === r.id].join('|'), () => {
+    once('whoShape', [r.id, A.look(), t('ob.now'), st.follow === r.id, d.facts.length, d.friends ? d.friends.length : -1].join('|'), () => {
       const head = el('div', 'who-head'), c = el('canvas'), tx = el('div'), h = el('h3'), sub = el('p'); c.width = 192; c.height = 240; A.portrait(c, r.id); tx.append(h, sub);
       if (st.follow !== r.id) { const b = el('button', 'again', t('ob.again')); b.type = 'button'; b.addEventListener('click', () => follow(r.id)); tx.append(b); }
       head.append(c, tx);
-      const now = el('section', 'nowbox'), doing = el('p', 'doing'), mind = el('p', 'mind'); now.append(el('h4', null, t('ob.now')), doing, mind);
+      const now = el('section', 'nowbox'), doing = el('p', 'doing'), mind = el('p', 'mind'); const tags = el('div', 'tags'), mood = el('span', 'mood'), src = el('span', 'src'); tags.append(mood, src);
+      now.append(el('h4', null, t('ob.now')), doing, mind, tags);
+      const pals = d.friends ? el('div', 'pals') : null, bonds = (d.friends || []).map(() => { const w = el('div', 'pal'), n = el('b'), k = el('span'), tr = el('div'), i = el('i'); tr.append(i); w.append(n, k, tr); pals.append(w); return { n, k, i }; });
+      if (pals) { pals.prepend(el('h4', null, t('ob.friends'))); if (!bonds.length) pals.append(el('p', null, t('ob.noFriends'))); }
       const needs = el('div', 'needs'), bars = d.needs.map(() => { const w = el('div', 'need'), l = el('span'), lb = el('span'), v = el('b'), tr = el('div'), i = el('i'); l.append(lb, v); tr.append(i); w.append(l, tr); needs.append(w); return { w, lb, v, i }; });
       const facts = el('dl', 'facts'), vals = d.facts.map(() => { const a = el('dt'), b = el('dd'); facts.append(a, b); return [a, b]; });
-      put(box, [head, now, needs, facts, el('h4', 'past', t('ob.before'))]); st.who = { h, sub, doing, mind, bars, vals };
+      put(box, [head, now, needs, pals, facts, el('h4', 'past', t('ob.before'))]); st.who = { h, sub, doing, mind, bars, vals, mood, src, tags, bonds };
     });
     const w = st.who; text(w.h, d.name); text(w.sub, d.sub); text(w.doing, d.act); text(w.mind, d.mind ? t('ob.mind') + ': ' + d.mind : ''); w.mind.hidden = !d.mind;
+    w.tags.hidden = !d.mood && !d.source; text(w.mood, d.mood || ''); w.mood.className = 'mood ' + String(d.mood || '').toLowerCase(); w.mood.hidden = !d.mood;
+    w.src.hidden = !d.source; if (d.source) { text(w.src, t('ob.mind.' + d.source)); w.src.className = 'src ' + d.source; w.src.setAttribute('title', t('ob.mindTitle.' + d.source)); }
+    (d.friends || []).forEach((f, i) => { const b = w.bonds[i]; if (!b) return; text(b.n, f.name); text(b.k, f.tier); b.i.style.width = f.v + '%'; b.i.style.background = f.color; });
     d.needs.forEach((n, i) => { const b = w.bars[i], v = Math.round(n.v); text(b.lb, n.label); text(b.v, String(v)); b.i.style.width = v + '%'; b.w.className = 'need' + (v < 30 ? ' low' : ''); });
     d.facts.forEach((f, i) => { if (w.vals[i]) { text(w.vals[i][0], f[0]); text(w.vals[i][1], f[1]); } });
   }
   function renderClock() {
     const c = A.clock(); text($$('clock'), c.text); $$('dayNow').style.left = (c.minute / 14.4).toFixed(2) + '%';
+    const s = $$('sky'), h = $$('happening'); s.hidden = !c.sky; h.hidden = !c.event;
+    if (c.sky) { $$('skyIcon').className = c.sky.kind; text($$('skyName'), c.sky.label); text($$('skyNote'), c.sky.note || ''); }
+    if (c.event) text(h, c.event);
   }
   function render() { renderClock(); const list = A.roster(); renderRoster(list); renderBook(list); }
   function refresh() { st.sig = {}; render(); if (st.hover) drawTip(true); } // after a language or look change

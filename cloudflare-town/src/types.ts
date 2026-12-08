@@ -67,6 +67,27 @@ export interface ResidentFact {
   tick: number;
 }
 
+export type WeatherKind = 'sunny' | 'breeze' | 'overcast' | 'rain' | 'sakura';
+export interface Weather { kind: WeatherKind; label: string; until: number } // until: the tick at which it changes
+export type Mood = 'Content' | 'Cheerful' | 'Focused' | 'Tired' | 'Hungry' | 'Lonely' | 'Inspired';
+export type MindSource = 'ai' | 'routine';
+export interface Bond { id: string; tier: 'Acquaintance' | 'Friend' | 'Close friend'; v: number }
+export interface DiaryEntry { day: number; text: string; src: MindSource }
+export interface TownEvent { id: string; name: string; zoneId: string; from: number; to: number; off: boolean; text: string; memory: string }
+
+/** A conversation in progress. `lineAt` in sim.ts says when each line is spoken. */
+export interface Talk {
+  id: number;
+  a: string;
+  b: string;
+  zoneId: string | null;
+  start: number;
+  topic: string;
+  fact: ResidentFact | null; // what a tells b, learned when the talk ends
+  lines: Array<{ id: string; text: string }>;
+  src: MindSource;
+}
+
 export interface Resident {
   id: string;
   name: string;
@@ -79,6 +100,7 @@ export interface Resident {
   path: Array<[number, number]>;
   homeZoneId: string;
   workZoneId: string;
+  dutyZoneId: string | null; // where today's work is being done right now, while it is not at workZoneId
   workFrom: number; // hour 0..23
   workTo: number;
   wakeMin: number;  // minute of day 0..1439
@@ -90,11 +112,18 @@ export interface Resident {
   hear: number;  // tiles
   activity: string;
   bubble: { text: string; untilTick: number } | null;
-  aiOnline: boolean;
-  lastAiTick: number;
   facts: ResidentFact[];
   trail: Array<[number, number]>; // tiles walked during the latest minute, so a viewer can draw the walk smoothly
   talk: { withId: string; untilTick: number } | null;
+  nextPick: number; // when they next think about where to go in their free time
+  lastPlaces: string[]; // the latest three places visited
+  lastTalk: number;
+  inspiredUntil: number;
+  thought: { text: string; tick: number; src: MindSource };
+  plan: { zoneId: string; why: string; untilTick: number } | null; // an idea of the AI mind for the next free hour
+  today: { day: number; met: Record<string, number>; places: string[]; event: string | null; coins: number };
+  diary: DiaryEntry[]; // the latest seven nights
+  lastAiTick: number; // when the AI mind last had a say
 }
 
 /** What a resident is up to, in one word. The observer page groups and colours residents by it. */
@@ -106,6 +135,8 @@ export interface JournalEntry {
   ids: string[]; // the residents it is about; empty for town events
   zoneId?: string;
   text: string;
+  lines?: Array<{ id: string; text: string }>; // the words of a conversation
+  src?: MindSource; // only on conversations
 }
 
 export interface ResidentView {
@@ -128,6 +159,12 @@ export interface ResidentView {
   bubble: { text: string; untilTick: number } | null;
   facts: number;
   heard: string | null; // the latest story someone told them
+  mood: Mood;
+  thought: string;
+  mind: MindSource;
+  friends: Bond[]; // the three warmest, at least a Friend
+  sheltered: boolean; // waiting out the rain under a roof
+  withId: string | null; // who they are talking to
 }
 
 export interface TownSnapshot {
@@ -137,7 +174,10 @@ export interface TownSnapshot {
   day: number;
   timeStr: string;
   realMsPerGameMinute: number;
+  weather: Weather;
+  event: TownEvent | null; // what is on now, or next today
   residents: ResidentView[];
+  diaries: Record<string, DiaryEntry[]>;
   journal: JournalEntry[];
 }
 
@@ -146,12 +186,21 @@ export interface TickDiff {
   tick: number;
   day: number;
   timeStr: string;
+  weather: Weather;
+  event: TownEvent | null;
   residents: ResidentView[];
   newJournal: JournalEntry[];
+  diaries?: Record<string, DiaryEntry[]>; // only after a diary has changed
 }
 
 export interface Env {
   TOWN: DurableObjectNamespace;
   ASSETS?: Fetcher;
   DEFAULT_TOWN?: string;
+  /** Workers AI. Optional: without it every resident lives by the routine mind. */
+  AI?: Ai;
+  /** Overrides DEFAULT_MODEL in llm.ts. "off" switches the AI mind off. */
+  AI_MODEL?: string;
+  /** Calls per UTC day for the whole town. Default 1000. */
+  AI_DAILY_CALLS?: string;
 }

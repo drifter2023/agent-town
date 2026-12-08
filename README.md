@@ -22,7 +22,7 @@ The pages are self-contained HTML files: open them in a browser, no build step n
 | `prototype/agent-town-prototype.html` | **The town, in one file.** 10 residents (5 people, 5 animals) living on their own, observer only. EN / 中文 and 8-bit switches. The town is kept in the browser and goes on from where it was. |
 | `prototype/src/` | Its source: `head.html`, `look.html` (the look and language buttons), `kitcore.js` (drawing), `i18n.js` (English and Chinese string tables), `game1.js` to `game3.js` (simulation, brains and the live clock, drawing and camera). |
 | `observer-kit/` | The observer interface shared by `prototype/` and `cloudflare-town/`: markup, styles, strings, `observer-ui.js` (residents, history, tooltip, camera input) and `lens.js` (what every building and object is, what is going on there, and which one is under the cursor). |
-| `cloudflare-town/` | The same observer view of a town that runs on a Cloudflare Durable Object, on a map of Kamakura. See its README. |
+| `cloudflare-town/` | The same observer view of a town that runs on a Cloudflare Durable Object, on a map of Kamakura, with weather, events, friendships, moods, diaries, night lighting, and an optional Workers AI mind. See its README. |
 | `prototype/build.sh`, `prototype/regen.sh` | `build.sh` joins `src/` and `observer-kit/` into the single HTML file. `regen.sh` also refreshes `test/page.js` for the tests. |
 | `prototype/test/` | Node test harness. Run `sh regen.sh`, then `node test/harness.js none` (also `valid`, `garbage`, `denied`) and `node test/lang-start.js`. |
 | `prototype/v1/` | The first prototype (0.1), kept as an archive: two blocks, Mei and Tom, AI chat. |
