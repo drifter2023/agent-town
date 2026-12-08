@@ -29,7 +29,7 @@ const BULBS = { // pixels from the middle of the footprint: [dx, dy, size of the
 };
 function collect(W, Lens) {
   const C = 256, grid = new Map(), windows = [], lamps = []; // whatever stands in front hides a light, found through a coarse grid of bounding boxes
-  for (const o of W.OBJ) { if (o.kit === 'deck') continue; for (let j = Math.floor(o.bb[1] / C); j <= Math.floor(o.bb[3] / C); j++) for (let i = Math.floor(o.bb[0] / C); i <= Math.floor(o.bb[2] / C); i++) { const k = i * 100003 + j, a = grid.get(k); if (a) a.push(o); else grid.set(k, [o]); } }
+  for (const o of W.OBJ) { if (o.kit === 'deck' || o.skip) continue; for (let j = Math.floor(o.bb[1] / C); j <= Math.floor(o.bb[3] / C); j++) for (let i = Math.floor(o.bb[0] / C); i <= Math.floor(o.bb[2] / C); i++) { const k = i * 100003 + j, a = grid.get(k); if (a) a.push(o); else grid.set(k, [o]); } }
   const drawn = new Map(), shapes = o => { let f = drawn.get(o); if (!f) { const r = recorder(); W.drawObj(r, o); f = r.fills; drawn.set(o, f); } return f; };
   const hidden = (o, x, y) => { // by a hill, or by anything solid that is painted later
     const t = W.pick ? W.pick(x, y) : null; if (t && t[0] + t[1] > o.nd) return true;

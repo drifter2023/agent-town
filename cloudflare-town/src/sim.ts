@@ -451,6 +451,7 @@ export function viewResidents(state: SimState, plan: TownPlan, grid?: TownGrid):
   const zones = new Map(plan.zones.map(z => [z.id, z])), weather = weatherAt(state.tick, seedOf(plan.slug)).kind;
   return state.residents.map(r => {
     const st = residentState(r, state.tick), other = st === 'talk' ? state.residents.find(o => o.id === r.talk!.withId) : null, heard = r.facts.filter(f => f.depth > 0 && !(f.id.startsWith('seed-') && dayOf(state.tick) > JOB_NEWS_DAYS)), z = r.targetZoneId ? zones.get(r.targetZoneId) : null;
+    const activeTalk = other ? state.talks.find(t => (t.a === r.id && t.b === other.id) || (t.b === r.id && t.a === other.id)) : null;
     return {
       id: r.id, name: r.name, species: r.species, role: r.role, color: r.color, x: r.x, y: r.y, trail: r.trail, state: st,
       activity: other ? `Talking with ${other.name}` : r.activity,
@@ -458,7 +459,7 @@ export function viewResidents(state: SimState, plan: TownPlan, grid?: TownGrid):
       needs: { hunger: Math.round(r.needs.hunger), energy: Math.round(r.needs.energy), social: Math.round(r.needs.social), fun: Math.round(r.needs.fun) },
       bubble: r.bubble, facts: r.facts.length, heard: heard.length ? heard[heard.length - 1].text : null,
       mood: moodIn(r, state, weather, zones), thought: st === 'asleep' ? '' : r.thought.text, mind: st === 'asleep' ? 'routine' : r.thought.src, friends: friendsOf(r, state).slice(0, 3),
-      sheltered: weather === 'rain' && st === 'out' && !!z && placeOf(z).indoor, withId: other ? other.id : null, face: faceOf(r, other ?? null, zones, grid),
+      sheltered: weather === 'rain' && st === 'out' && !!z && placeOf(z).indoor, withId: other ? other.id : null, ...(activeTalk ? { talkSrc: activeTalk.src } : {}), face: faceOf(r, other ?? null, zones, grid),
     };
   });
 }

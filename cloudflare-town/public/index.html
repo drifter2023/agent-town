@@ -53,7 +53,23 @@
     </section>
   </div>
 
+  <section class="sheet away" id="awayCard" aria-labelledby="awayTitle" hidden>
+    <div class="away-head">
+      <div>
+        <h2 id="awayTitle">While you were away</h2>
+        <p class="away-sub" id="awayElapsed"></p>
+      </div>
+      <button type="button" id="awayClose" class="away-close" aria-label="Dismiss">&times;</button>
+    </div>
+    <ul class="away-list" id="awayList"></ul>
+    <div class="away-closer" id="awayCloser" hidden></div>
+  </section>
+
   <div class="dock">
+    <div class="sheet director-cap" id="directorCap" hidden>
+      <span class="director-dot" aria-hidden="true"></span>
+      <span class="director-text" id="directorText"></span>
+    </div>
     <div class="sheet chase" id="chase" hidden>
       <span class="chase-dot" id="chaseDot"></span>
       <span class="chase-text"><b id="chaseName"></b><span id="chaseAct"></span></span>
@@ -63,6 +79,9 @@
       <div class="set phone-only">
         <button type="button" id="openRoster" aria-pressed="false" data-i18n="ob.residents">Residents</button>
         <button type="button" id="openBook" aria-pressed="false" data-i18n="ob.history">History</button>
+      </div>
+      <div class="set watch-set">
+        <button type="button" id="watchBtn" aria-pressed="true" title="Auto-Director: automatically follow lively moments in town">Watch for me</button>
       </div>
       <div class="set">
         <button type="button" id="zoomOut" class="sq" data-i18n-aria="ob.zoomOut" aria-label="Zoom out">&minus;</button>
@@ -94,6 +113,9 @@
 <script src="/atmosphere.js"></script>
 <script src="/line.js"></script>
 <script src="/stage.js"></script>
+<script src="/movers.js"></script>
+<script src="/director.js"></script>
+<script src="/away.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

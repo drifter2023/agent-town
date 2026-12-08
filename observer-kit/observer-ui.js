@@ -40,11 +40,13 @@ function create(A) {
 
   // ---------- following ----------
   function follow(id) { // pick, switch, or (null) go back to the free camera
+    if (id && A.onInteract) A.onInteract('follow');
     st.follow = id; st.read = id; st.tab = id ? 'who' : 'town'; st.limit = 80; st.sig.book = null;
     const s = $$('bookScroll'); if (s) s.scrollTop = 0;
     A.onFollow(id); render();
   }
   function release() { // the viewer moved the map: let go of the camera, keep the page they are reading
+    if (A.onInteract) A.onInteract('move');
     if (!st.follow) return; st.follow = null; A.onFollow(null); render();
   }
 
@@ -71,7 +73,8 @@ function create(A) {
       n[r.state === 'work' ? 'work' : r.state === 'home' || r.state === 'asleep' ? 'home' : 'out']++;
     }
     text($$('tally'), t('ob.tally', n));
-    press($$('freeCam'), !st.follow); text($$('freeNote'), st.follow ? '' : t('ob.freeOn'));
+    const directing = !!(A.isDirecting && A.isDirecting());
+    press($$('freeCam'), !st.follow && !directing); text($$('freeNote'), st.follow || directing ? '' : t('ob.freeOn'));
     const f = st.follow && list.find(r => r.id === st.follow), ch = $$('chase'); ch.hidden = !f;
     if (f) { text($$('chaseName'), t('ob.following', { name: f.name })); text($$('chaseAct'), f.act); $$('chaseDot').style.background = f.color; text($$('chaseStop'), t('ob.stop')); }
   }
@@ -186,7 +189,7 @@ function create(A) {
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('pointerleave', e => { if (!pts.size && e.pointerType !== 'touch') ptr = null; });
-  cv.addEventListener('wheel', e => { e.preventDefault(); const p = local(e), d = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY; A.cam.halt(); A.cam.zoomAt(p[0], p[1], Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0018))); if (ptr) ptr.dirty = true; }, { passive: false });
+  cv.addEventListener('wheel', e => { e.preventDefault(); const p = local(e), d = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY; if (A.onInteract) A.onInteract('zoom'); A.cam.halt(); A.cam.zoomAt(p[0], p[1], Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0018))); if (ptr) ptr.dirty = true; }, { passive: false });
   let miniDown = false;
   const miniGo = e => { const r = mini.getBoundingClientRect(); release(); A.cam.halt(); A.cam.mini(Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))), Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)))); };
   mini.addEventListener('pointerdown', e => { miniDown = true; try { mini.setPointerCapture(e.pointerId); } catch (err) { /* synthetic event */ } miniGo(e); });
@@ -195,11 +198,11 @@ function create(A) {
   window.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key, step = 90, inList = e.target && e.target.closest && e.target.closest('.scroll,.people');
-    if (k === 'Escape') { if (!st.follow && !st.read) return; follow(null); }
+    if (k === 'Escape') { const used = A.onEscape ? A.onEscape() : false; if (!st.follow && !st.read && !used) return; if (st.follow || st.read) follow(null); }
     else if (k === 'h' || k === 'H') setBare(!st.bare);
     else if (/^Arrow/.test(k) && !inList) { release(); A.cam.halt(); A.cam.pan(k === 'ArrowLeft' ? step : k === 'ArrowRight' ? -step : 0, k === 'ArrowUp' ? step : k === 'ArrowDown' ? -step : 0); }
-    else if (k === '+' || k === '=') A.cam.zoom(1.4);
-    else if (k === '-' || k === '_') A.cam.zoom(1 / 1.4);
+    else if (k === '+' || k === '=') { if (A.onInteract) A.onInteract('zoom'); A.cam.zoom(1.4); }
+    else if (k === '-' || k === '_') { if (A.onInteract) A.onInteract('zoom'); A.cam.zoom(1 / 1.4); }
     else if (k === '0') { release(); A.cam.fit(); }
     else return;
     if (e.preventDefault) e.preventDefault();
@@ -220,13 +223,13 @@ function create(A) {
     const w = (q, d) => { const n = document.querySelector && document.querySelector(q), r = n && n.getBoundingClientRect && n.getBoundingClientRect(); return r && r.width ? r.width + 12 : d; };
     return st.bare ? { l: 0, r: 0, t: 0, b: 60 } : { l: w('.side.left', 0), r: w('.side.right', 0), t: 0, b: 60 };
   }
-  $$('freeCam').addEventListener('click', () => follow(null));
+  $$('freeCam').addEventListener('click', () => { if (A.onInteract) A.onInteract('free'); follow(null); });
   $$('chaseStop').addEventListener('click', () => follow(null));
   $$('tabTown').addEventListener('click', () => { st.tab = 'town'; st.limit = 80; render(); $$('bookScroll').scrollTop = 0; });
   $$('tabWho').addEventListener('click', () => { st.tab = 'who'; st.limit = 80; render(); $$('bookScroll').scrollTop = 0; });
   $$('more').addEventListener('click', () => { const s = $$('bookScroll'), at = s.scrollTop; st.limit += 120; st.sig.book = null; s.scrollTop = 0; render(); s.scrollTop = at; });
-  $$('zoomIn').addEventListener('click', () => A.cam.zoom(1.4));
-  $$('zoomOut').addEventListener('click', () => A.cam.zoom(1 / 1.4));
+  $$('zoomIn').addEventListener('click', () => { if (A.onInteract) A.onInteract('zoom'); A.cam.zoom(1.4); });
+  $$('zoomOut').addEventListener('click', () => { if (A.onInteract) A.onInteract('zoom'); A.cam.zoom(1 / 1.4); });
   $$('zoomFit').addEventListener('click', () => { release(); A.cam.fit(); });
   $$('hidePanels').addEventListener('click', () => setBare(!st.bare));
   $$('openRoster').addEventListener('click', () => openSheet('roster'));

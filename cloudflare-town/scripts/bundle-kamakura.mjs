@@ -44,8 +44,8 @@ const compact = {
   regions: raw.regions || [],
   streets: raw.streets || [],
 };
-// Designed towns also carry terrain height, bridges and every placed object
-for (const k of ['hgtUnit', 'hgt', 'deckKinds', 'decks', 'objKinds', 'objVars', 'objs', 'solidRle', 'regInfo', 'areas']) if (raw[k]) compact[k] = raw[k];
+// Designed towns also carry terrain height, bridges, rail lines and every placed object
+for (const k of ['hgtUnit', 'hgt', 'deckKinds', 'decks', 'objKinds', 'objVars', 'objs', 'solidRle', 'regInfo', 'areas', 'railLines']) if (raw[k]) compact[k] = raw[k];
 
 const content = `// Auto-generated from maps/${slug}/plan.json by scripts/bundle-kamakura.mjs\nimport type { TownPlan } from './types.ts';\n\nexport const DEFAULT_PLAN: TownPlan = ${JSON.stringify(compact)};\n`;
 fs.writeFileSync(outPath, content);

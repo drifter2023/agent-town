@@ -43,6 +43,8 @@ export interface TownPlan {
   solidRle?: number[];
   regInfo?: string[][];
   areas?: Array<{ x: number; y: number; w: number; h: number; reg: number[]; name: string; use: string }>;
+  /** Rail polylines (in tile coordinates): [JR Yokosuka Line, Enoden Line]. */
+  railLines?: Array<Array<[number, number]>>;
 }
 
 export interface Needs {
@@ -165,7 +167,30 @@ export interface ResidentView {
   friends: Bond[]; // the three warmest, at least a Friend
   sheltered: boolean; // waiting out the rain under a roof
   withId: string | null; // who they are talking to
+  talkSrc?: MindSource; // source of an ongoing conversation ('ai' | 'routine')
   face: -1 | 0 | 1; // which way they look on the screen while they stand: left, at the viewer, right
+}
+
+export type ChronicleKind = 'bond' | 'event' | 'weather' | 'moment' | 'summary';
+
+export interface ChronicleEntry {
+  id: number;
+  tick: number;
+  day: number;
+  kind: ChronicleKind;
+  ids: string[];
+  zoneId?: string;
+  text: string;
+  meta?: Record<string, unknown>;
+}
+
+export interface ChronicleResponse {
+  slug: string;
+  tick: number;
+  day: number;
+  retentionDays: number;
+  entries: ChronicleEntry[];
+  nextBefore: number | null;
 }
 
 export interface TownSnapshot {

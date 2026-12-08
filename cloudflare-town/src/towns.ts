@@ -7,4 +7,4 @@ export function townsOf(env: Env): string[] {
   return [...new Set(list)];
 }
 /** What a town answers. Everything else below /api/town/<slug> is refused before a Durable Object is touched. */
-export const TOWN_PATHS: ReadonlySet<string> = new Set(['', '/', '/state', '/plan', '/ws']);
+export const TOWN_PATHS: ReadonlySet<string> = new Set(['', '/', '/state', '/plan', '/ws', '/chronicle']);

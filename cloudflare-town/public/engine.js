@@ -3964,6 +3964,34 @@ function getResidentSpriteCanvas(presetObj) {
   return entry;
 }
 
+// Cache 8-bit train car sprites (4 variants: enoden/x, enoden/y, jr/x, jr/y) for crisp NES live blitting
+const _trainSpriteCache = new Map();
+function getTrainSprite8Bit(v, w, h) {
+  if (!window.PixelArt) return null;
+  const key = v + '|' + w + '|' + h;
+  if (_trainSpriteCache.has(key)) return _trainSpriteCache.get(key);
+  const pw = 92, ph = 74, ax = 46, ay = 44;
+  const pctx = window.PixelArt.createPixelCtx(pw, ph, { palette: 'nes', dither: true, outline: true });
+  const ox = (w / 2 - h / 2) * 32, oy = (w / 2 + h / 2) * 16;
+  const prevOut = OUT;
+  OUT = true;
+  try {
+    pctx.setTransform(0.5, 0, 0, 0.5, ax - ox * 0.5, ay - oy * 0.5);
+    JK.defs.train.draw(pctx, 0, 0, { v, w, h, lite: false });
+  } finally {
+    OUT = prevOut;
+  }
+  const cv = document.createElement('canvas');
+  cv.width = pw; cv.height = ph;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(pw, ph);
+  img.data.set(pctx.getBuffer());
+  ctx.putImageData(img, 0, 0);
+  const entry = { canvas: cv, w: pw, h: ph, anchorX: ax, anchorY: ay };
+  _trainSpriteCache.set(key, entry);
+  return entry;
+}
+
 const ALL_PRESETS = PRESETS.concat(CRITTERS);
 function findPreset(name, species, fallbackIdx) {
   const norm = s => String(s || '').toLowerCase().trim();
@@ -3982,11 +4010,19 @@ window.AgentTownEngine = {
   getOutlines() { return OUT; },
   drawResidentVector(ctx, presetObj, cx, cy) { _origResident(ctx, presetObj, cx, cy); },
   getResidentSprite8Bit: getResidentSpriteCanvas,
+  drawTrainVector(ctx, v, w, h, lite) {
+    ctx.save();
+    ctx.translate(-(w / 2 - h / 2) * 32, -(w / 2 + h / 2) * 16);
+    JK.defs.train.draw(ctx, 0, 0, { v, w, h, lite: !!lite });
+    ctx.restore();
+  },
+  getTrainSprite8Bit,
   findPreset,
   presets: PRESETS,
   critters: CRITTERS,
   createWorld(MAP_PLAN, opts) {
     const __WORLD_NO_STATIC_RESIDENTS__ = !!(opts && opts.noStaticResidents);
+    const __WORLD_NO_STATIC_TRAINS__ = !!(opts && opts.noStaticTrains);
     if (MAP_PLAN.hgt) { // designed town: terrain height, bridges and placed objects
     // World runtime for designed town maps: terrain with real height, drawn as a diorama.
 // Expects MAP_PLAN with `hgt` (vertex heights), `objs` (placed objects) and `decks` (bridges and piers), plus kitcore.js,
@@ -4073,12 +4109,12 @@ function add(o, top) {
   o.bb = [(x - y - h) * 32 - 34, (x + y) * 16 - top - 12 - o.z, (x + w - y) * 32 + 46, (x + y + w + h) * 16 + 22 - o.z];
   o.d = x + y + (w + h) / 2; o.nd = Math.ceil(x + w) + Math.ceil(y + h) - 1; o.big = w > 1 || h > 1 || w < 1 || h < 1; o.i = OBJ.length; OBJ.push(o); return o;
 }
-const ok = PLAN.objKinds || [], ov = PLAN.objVars || [], OA = PLAN.objs || [];
+const ok = PLAN.objKinds || [], ov = PLAN.objVars || [], OA = PLAN.objs || [], noStaticTrains = typeof __WORLD_NO_STATIC_TRAINS__ !== 'undefined' && !!__WORLD_NO_STATIC_TRAINS__;
 for (let p = 0; p < OA.length; p += 7) {
   const id = ok[OA[p]], x = OA[p + 1], y = OA[p + 2], w = OA[p + 3], h = OA[p + 4], v = ov[OA[p + 5]], s = OA[p + 6];
   for (let b = Math.floor(y + .001); b < y + h - .001; b++) for (let a = Math.floor(x + .001); a < x + w - .001; a++) if (inb(a, b) && w > .5 && h > .5) OCC[I(a, b)] = 1;
   const c = id[1] === ':' ? id[0] : 'k', k = id[1] === ':' ? id.slice(2) : id;
-  if (c === 'k') { const d = JK.defs[k]; add({ t: k === 'tree' || k === 'hydra' ? 'n' : /house|shop|block|hall|gate|pagoda|stage|bell|station|halt|market|kura|school|library|lighthouse/.test(k) ? 'b' : 'p', f: d.draw, x, y, w, h, v, s, k: k === 'tree' && s % 7 === 0 ? 1.15 : undefined }, d.top); }
+  if (c === 'k') { const d = JK.defs[k]; add({ t: k === 'tree' || k === 'hydra' ? 'n' : /house|shop|block|hall|gate|pagoda|stage|bell|station|halt|market|kura|school|library|lighthouse/.test(k) ? 'b' : 'p', f: d.draw, x, y, w, h, v, s, k: k === 'tree' && s % 7 === 0 ? 1.15 : undefined, ...(noStaticTrains && k === 'train' ? { skip: 1 } : {}) }, d.top); }
   else if (c === 'b') add({ t: 'b', b: BD[k], x, y, w, h }, bTop(BD[k]) + 10); else if (c === 'n') add({ t: 'n', k, x, y, w, h }, (NATH[k] || 40) + 10); else if (c === 'p') add({ t: 'p', k, x, y, w, h }, (PRPH[k] || 30) + 12); else if (c === 'a') add({ t: 'a', k, x, y, w, h }, 34); else if (c === 'z' && ZE[k]) add({ t: 'z', id: k, x, y, w, h }, (ZE[k].H || 60) + 26);
 }
 DZ.forEach((d, i) => { const w = ground0(d.x + .5, d.y + .5); add({ t: 'k', f: JK.defs.deck.draw, x: d.x, y: d.y, w: 1, h: 1, v: d.kind + '/' + d.ax + '/' + d.ed, z: 0, z0: d.z0, z1: d.z1, dp: Math.max(4, d.z0 - w + 4), s: i }, 30 + Math.max(d.z0, d.z1)); });
@@ -4191,7 +4227,7 @@ function drawObj(c, o, lite) {
 }
 /** mode 0: full detail, 1: overview drawing without outlines, 2: ground only */
 function render(c, x0, y0, x1, y1, mode) {
-  const list = []; if (mode !== 2) { for (const ch of CHUNKS) if (ch.objs.length && hit(ch.bb, x0, y0, x1, y1)) for (const o of ch.objs) if (hit(o.bb, x0, y0, x1, y1) && !(mode === 1 && SMALL.has(o.k || o.id))) list.push(o); list.sort((a, b) => a.s - b.s); }
+  const list = []; if (mode !== 2) { for (const ch of CHUNKS) if (ch.objs.length && hit(ch.bb, x0, y0, x1, y1)) for (const o of ch.objs) if (!o.skip && hit(o.bb, x0, y0, x1, y1) && !(mode === 1 && SMALL.has(o.k || o.id))) list.push(o); list.sort((a, b) => a.s - b.s); }
   const k0 = Math.floor(x0 / 32) - 2, k1 = Math.ceil(x1 / 32) + 2, d0 = Math.max(0, Math.floor((y0 - SK) / 16) - 3), d1 = Math.min(COLS + ROWS - 2, Math.ceil((y1 + MAXH) / 16) + 1), keep = OUT; let dg = d0;
   const upto = q => { for (; dg <= q && dg <= d1; dg++) { let tx = Math.max(0, dg - ROWS + 1, Math.ceil((dg + k0) / 2)); const te = Math.min(COLS - 1, dg, Math.floor((dg + k1) / 2)); for (; tx <= te; tx++) { const ty = dg - tx, o = ty * VC + tx, hi = Math.max(H[o], H[o + 1], H[o + VC], H[o + VC + 1]), lo = Math.min(H[o], H[o + 1], H[o + VC], H[o + VC + 1]), rim = tx === COLS - 1 || ty === ROWS - 1; if (dg * 16 - hi > y1 + 4 || dg * 16 + 32 + (rim ? SK : -lo) < y0 - 4) continue; tileGround(c, tx, ty, mode); if (rim) skirt(c, tx, ty, mode > 0); } } };
   if (mode === 1) OUT = false;

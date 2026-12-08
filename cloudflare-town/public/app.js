@@ -4,7 +4,9 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const SLUG = (new URLSearchParams(location.search).get('town') || 'kamakura').toLowerCase().replace(/[^a-z0-9-]/g, '') || 'kamakura';
+const PARAMS = new URLSearchParams(location.search);
+const SLUG = (PARAMS.get('town') || 'kamakura').toLowerCase().replace(/[^a-z0-9-]/g, '') || 'kamakura';
+const AWAY_MIN_TICKS = (() => { const q = Number(PARAMS.get('awayThreshold')); return Number.isFinite(q) && q > 0 ? Math.floor(q) : Away.DEFAULT_MIN_TICKS; })();
 const API = '/api/town/' + SLUG;
 const Engine = window.AgentTownEngine;
 const cv = $('map'), ctx = cv.getContext('2d'), mini = $('mini'), mctx = mini.getContext('2d');
@@ -21,13 +23,17 @@ try {
   plan = await r.json();
 } catch (e) { $('loading').textContent = /404/.test(e.message) ? 'There is no town called “' + SLUG + '”.' : 'The town could not be opened: ' + e.message + '. Reload the page to try again.'; return; }
 Engine.setOutlines(opt.style !== 'clean');
-const W = Engine.createWorld(plan, { noStaticResidents: true });
+const hasRails = !!(plan.railLines && plan.railLines.length);
+const W = Engine.createWorld(plan, { noStaticResidents: true, noStaticTrains: hasRails });
+const movers = Movers.create(plan);
 const name = plan.shortName || plan.name || SLUG;
 $('townName').textContent = name; document.title = name + ' · Agent Town';
 
 const seen = new Map(); // resident id -> { x, y: where it is drawn, way: tiles still to walk, t0, face: -1 left, 0, 1 right, look: the three ways to draw it }
 const WALK_MS = 1050; // a minute's walk is drawn over the second until the next update arrives
-let logRev = 0, diaryRev = 0;
+let logRev = 0, diaryRev = 0, tickAt = performance.now(), lastTrains = [], lastSavedTick = 0;
+const initialSeenTick = Away.readSeen(SLUG);
+let awayChecked = false;
 function walkTo(r, i, jump) {
   let v = seen.get(r.id); if (!v) { const p = Engine.findPreset(r.name, r.species, i); v = { x: r.x, y: r.y, face: 0, preset: p, look: { '-1': { ...p, look: -1 }, 0: p, 1: { ...p, look: 1 } } }; seen.set(r.id, v); jump = true; }
   v.way = [];
@@ -45,8 +51,22 @@ function moveResidents(now) {
   }
 }
 function hear(m) {
-  if (m.type === 'snapshot') { const fresh = !town || Math.abs(m.snapshot.tick - town.tick) > 12; town = { tick: m.snapshot.tick, residents: m.snapshot.residents, journal: m.snapshot.journal.slice(), weather: m.snapshot.weather || null, event: m.snapshot.event || null, diaries: m.snapshot.diaries || {} }; diaryRev++; logRev++; town.residents.forEach((r, i) => walkTo(r, i, fresh)); }
-  else if (m.type === 'diff' && town) { town.tick = m.tick; town.residents = m.residents; town.weather = m.weather || null; town.event = m.event || null; if (m.diaries) { town.diaries = m.diaries; diaryRev++; } if (m.newJournal.length) { town.journal = town.journal.concat(m.newJournal).slice(-800); logRev++; } town.residents.forEach((r, i) => walkTo(r, i, false)); }
+  if (m.type === 'snapshot') {
+    const prevTick = town ? town.tick : null;
+    const fresh = !town || Math.abs(m.snapshot.tick - town.tick) > 12;
+    town = { tick: m.snapshot.tick, residents: m.snapshot.residents, journal: m.snapshot.journal.slice(), weather: m.snapshot.weather || null, event: m.snapshot.event || null, diaries: m.snapshot.diaries || {} };
+    tickAt = performance.now(); diaryRev++; logRev++;
+    town.residents.forEach((r, i) => walkTo(r, i, fresh));
+    if (prevTick != null && town.tick - prevTick >= AWAY_MIN_TICKS && typeof checkAway === 'function') checkAway(prevTick, town.tick);
+  }
+  else if (m.type === 'diff' && town) {
+    town.tick = m.tick; town.residents = m.residents; town.weather = m.weather || null; town.event = m.event || null;
+    tickAt = performance.now();
+    if (m.diaries) { town.diaries = m.diaries; diaryRev++; }
+    if (m.newJournal.length) { town.journal = town.journal.concat(m.newJournal).slice(-800); logRev++; }
+    town.residents.forEach((r, i) => walkTo(r, i, false));
+    if (town.tick - lastSavedTick >= 10) { lastSavedTick = town.tick; Away.writeSeen(SLUG, town.tick); }
+  }
   else return;
   if (UI) UI.render();
 }
@@ -216,9 +236,52 @@ function zoomBy(f) {
   if (cam.chase) Object.assign(cam.chase, { z, from: { x: cam.x, y: cam.y, z: cam.z }, t0: performance.now(), dur: 260 }); else flyTo(cam.x + offX() / cam.z, cam.y + offY() / cam.z, z, 260);
 }
 function chase(id) { cam.anim = null; cam.chase = id ? { id, z: cam.z < 0.45 ? 0.85 : cam.z, from: { x: cam.x, y: cam.y, z: cam.z }, t0: performance.now(), dur: reduce ? 1 : 900 } : null; }
+const director = Director.create({ autoStart: true });
+function syncDirectorUI() {
+  const btn = $('watchBtn'), cap = $('directorCap'), txt = $('directorText');
+  if (btn) btn.setAttribute('aria-pressed', String(director.active));
+  const show = director.active && director.current && !(UI && UI.following);
+  if (cap) cap.hidden = !show;
+  if (show && txt && txt.textContent !== director.current.caption) txt.textContent = director.current.caption;
+}
+function stopDirector() {
+  if (!director.stop()) return false;
+  cam.anim = null;
+  syncDirectorUI();
+  if (UI) UI.render();
+  return true;
+}
+const directorView = () => ({ vw, vh, edge, zmin: zmin(), zmax: ZMAX });
+const directorSnap = trains => ({
+  tick: town.tick,
+  residents: town.residents,
+  journal: town.journal,
+  event: town.event,
+  trains,
+  zones: plan.zones,
+  lotScale: plan.lotScale || 3,
+  spotOf: r => spotOf(r, seen.get(r.id) || r),
+  iso,
+  isHidden: r => { const v = seen.get(r.id); return v ? hidden(r, v) : r.state === 'asleep'; },
+  areaAt,
+});
 let lastFrame = 0;
 function moveCam(now) {
   const dt = clamp((now - lastFrame) / 1000, 0, 0.1); lastFrame = now;
+  if (director.active && !(UI && UI.following) && !cam.chase && town) {
+    const res = director.step(now, directorSnap(lastTrains), directorView());
+    if (res) {
+      syncDirectorUI();
+      if (res.switched) { flyTo(res.target.cx, res.target.cy, res.target.z, 1200); }
+      else if (!cam.anim) {
+        const k = 1 - Math.exp(-dt * 5);
+        cam.x += (res.target.x - cam.x) * k;
+        cam.y += (res.target.y - cam.y) * k;
+        cam.z += (res.target.z - cam.z) * (k * 0.5);
+        keepIn();
+      }
+    }
+  }
   if (cam.anim) { cam.anim(now); return; }
   const c = cam.chase, v = c && seen.get(c.id); if (!v) return;
   const p = iso(...spotOf(byId(c.id), v)), at = z => [p[0] - offX() / z, p[1] - 24 - offY() / z], f = (now - c.t0) / c.dur;
@@ -293,10 +356,31 @@ function wrap(s, n) { const out = []; let line = ''; for (const w of s.split(' '
 function spotOf(r, v) { return r && r.state === 'asleep' && homeOf.has(r.id) ? mid(homeOf.get(r.id)).map(n => n + 0.5) : [v.x + 0.5, v.y + 0.5]; }
 const stage = Stage.create(W, { pixelArt: window.PixelArt }), tagAt = { last: new Map(), panels: [], at: -1e9 };
 const levelFor = k => { const l = opt.style === 'pixel' ? PIXEL_LEVELS : LEVELS; return l.find(q => q >= k * 0.8) || l[l.length - 1]; }; // the scale of the map tiles in use
-function drawResidents() {
-  const fid = UI.following, list = town.residents.map(r => ({ r, v: seen.get(r.id) })).sort((a, b) => a.v.x + a.v.y - b.v.x - b.v.y), tags = [], ghosts = [], k = cam.z * dpr, px = opt.style === 'pixel';
-  for (const { r, v } of list) {
-    const inn = hidden(r, v), at = spotOf(r, v), w = iso(...at), p = toScreen(w[0], w[1]), me = r.id === fid; v.sx = null;
+function drawActors(trains) {
+  const fid = UI.following, tags = [], ghosts = [], k = cam.z * dpr, px = opt.style === 'pixel';
+  const items = town.residents.map(r => { const v = seen.get(r.id); return { kind: 'res', r, v, depth: v.x + v.y }; });
+  for (const tr of trains) for (const car of tr.cars) items.push({ kind: 'car', tr, car, depth: car.cx + car.cy });
+  items.sort((a, b) => a.depth - b.depth);
+  for (const it of items) {
+    if (it.kind === 'car') {
+      const { car } = it, w = iso(car.cx, car.cy), p = toScreen(w[0], w[1]);
+      if (p[0] < -140 || p[1] < -140 || p[0] > vw + 140 || p[1] > vh + 140) continue;
+      if (cam.z < 0.2) {
+        ctx.fillStyle = car.kind === 'enoden' ? '#3F7F5A' : '#3C6FB4';
+        ctx.strokeStyle = '#2C2338'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(p[0], p[1], 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        continue;
+      }
+      const sp = px && Engine.getTrainSprite8Bit(car.v, car.w, car.h);
+      const d = stage.dress({ id: 'tr:' + car.id, x: car.cx, y: car.cy, w: car.w, h: car.h, box: Movers.CAR_BOX, k, L: levelFor(k), style: opt.style, key: car.v + (opt.style === 'clean' ? '|c' : '') }, g => {
+        if (sp) { g.imageSmoothingEnabled = false; g.drawImage(sp.canvas, -sp.anchorX * 2, -sp.anchorY * 2, sp.w * 2, sp.h * 2); }
+        else Engine.drawTrainVector(g, car.v, car.w, car.h, false);
+      });
+      const X = Math.round((d.x0 - cam.x) * k + cv.width / 2), Y = Math.round((d.y0 - cam.y) * k + cv.height / 2);
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(d.c, X, Y); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      continue;
+    }
+    const { r, v } = it, inn = hidden(r, v), at = spotOf(r, v), w = iso(...at), p = toScreen(w[0], w[1]), me = r.id === fid; v.sx = null;
     if (p[0] < -90 || p[1] < -110 || p[0] > vw + 90 || p[1] > vh + 90) continue;
     if (cam.z < 0.2) { ctx.beginPath(); ctx.arc(p[0], p[1], me ? 7 : 5, 0, Math.PI * 2); ctx.fillStyle = me ? '#F2C14E' : r.color; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#2C2338'; ctx.stroke(); v.sx = p[0]; v.sy = p[1]; if (me) tags.push({ r, x: p[0], y: p[1] - 8, body: 16 }); continue; }
     if (inn) { if (me) { v.sx = p[0]; v.sy = p[1] - 24 * cam.z; tags.push({ r, x: p[0], y: p[1] - 34 * cam.z, body: 34 * cam.z, inn }); } continue; }
@@ -421,13 +505,22 @@ function draw(now) {
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (opt.grid) drawGrid();
-  const ho = UI.hover && UI.hover.object;
+  const ho = UI.hover && UI.hover.object, ht = UI.hover && UI.hover.train;
   if (ho) { // around an object; along the two front walls of a building
     const q = TownLens.footprint(ho).map(p => toScreen(p[0], p[1])); ctx.lineJoin = ctx.lineCap = 'round'; ctx.beginPath();
     if (TownLens.isBuilding(ho)) { ctx.moveTo(...q[3]); ctx.lineTo(...q[2]); ctx.lineTo(...q[1]); } else { q.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.closePath(); }
     ctx.lineWidth = 5; ctx.strokeStyle = '#2C2338'; ctx.stroke(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
   }
-  const late = drawResidents(), nt = nightAmt();
+  if (ht) {
+    ctx.lineJoin = ctx.lineCap = 'round';
+    for (const car of ht.cars) {
+      const z = W.elev ? W.elev(car.cx, car.cy) : 0;
+      const q = TownLens.footprint({ x: car.x, y: car.y, w: car.w, h: car.h, z }).map(p => toScreen(p[0], p[1]));
+      ctx.beginPath(); q.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.closePath();
+      ctx.lineWidth = 4.5; ctx.strokeStyle = '#2C2338'; ctx.stroke(); ctx.lineWidth = 2; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
+    }
+  }
+  const late = drawActors(lastTrains), nt = nightAmt();
   const dark = TownLens.isDark(town.tick % 1440), view = { z: cam.z, vw, vh, x0: wxAt(0), y0: wyAt(0), x1: wxAt(vw), y1: wyAt(vh), sx: wx => (wx - cam.x) * cam.z + vw / 2, sy: wy => (wy - cam.y) * cam.z + vh / 2, style: opt.style, night: nt, glow: dark ? 0.45 + 0.55 * nt : 0, still: reduce };
   Atmosphere.light(ctx, view, town.tick % 1440, town.weather && town.weather.kind);
   if (dark && lights) Atmosphere.night(ctx, view, lights, litNow());
@@ -438,6 +531,7 @@ function draw(now) {
   mctx.setTransform(1, 0, 0, 1, 0, 0); mctx.imageSmoothingEnabled = !isPixel; mctx.fillStyle = sky; mctx.fillRect(0, 0, mw, mh); mctx.drawImage(base, 0, 0, mw, mh);
   const r = [(wxAt(edge.l) - WX0) / WW * mw, (wyAt(edge.t) - WY0) / WH * mh, (vw - edge.l - edge.r) / cam.z / WW * mw, (vh - edge.t - edge.b) / cam.z / WH * mh];
   mctx.lineWidth = 3.5 * dpr; mctx.strokeStyle = '#3B2F45'; mctx.strokeRect(...r); mctx.lineWidth = 1.5 * dpr; mctx.strokeStyle = '#FFFFFF'; mctx.strokeRect(...r);
+  for (const tr of lastTrains) { const w = iso(tr.cx, tr.cy); mctx.beginPath(); mctx.arc((w[0] - WX0) / WW * mw, (w[1] - WY0) / WH * mh, 3.2 * dpr, 0, Math.PI * 2); mctx.fillStyle = tr.kind === 'enoden' ? '#3F7F5A' : '#3C6FB4'; mctx.fill(); mctx.lineWidth = 1.2 * dpr; mctx.strokeStyle = '#FFFFFF'; mctx.stroke(); }
   for (const p of town.residents.slice().sort((a, b) => (a.id === fid) - (b.id === fid))) { const v = seen.get(p.id), w = iso(...spotOf(p, v)), me = p.id === fid; mctx.beginPath(); mctx.arc((w[0] - WX0) / WW * mw, (w[1] - WY0) / WH * mh, (me ? 5.5 : 3.6) * dpr, 0, Math.PI * 2); mctx.fillStyle = me ? '#F2C14E' : p.color; mctx.fill(); mctx.lineWidth = 1.4 * dpr; mctx.strokeStyle = '#2C2338'; mctx.stroke(); }
 }
 
@@ -462,7 +556,15 @@ function hit(px, py) {
   let best = null, bd = 1e9;
   for (const r of town.residents) { const v = seen.get(r.id); if (v.sx == null) continue; const near = Math.abs(px - v.sx) < 60 * cam.z + 9 && Math.abs(py - v.sy) < 60 * cam.z + 9; if (near && r.id !== UI.following && cam.z >= 0.2 && stage.covered(r.id)) continue; const rx = Math.max(9, 17 * cam.z), ry = Math.max(9, 34 * cam.z), dx = Math.abs(px - v.sx) / rx, dy = Math.abs(py - v.sy) / ry; const d = dx + dy - (r.id === UI.following ? 2 : 0); if (dx <= 1 && dy <= 1 && d < bd) { bd = d; best = r; } } // of several in reach, the one being followed
   if (best) return { resident: best.id, model: { key: 'r:' + best.id, building: false, name: best.name, type: best.species, category: up(best.role), place: whereIs(best), tone: best.state === 'talk' ? 'busy' : best.state === 'walk' ? 'idle' : 'on', status: best.activity, peopleLabel: '', people: [], note: [best.mood && (best.sheltered ? `${best.mood}, keeping dry` : best.mood), best.thought && best.state !== 'talk' ? `“${best.thought}”` : ''].filter(Boolean).join('\n') } };
-  const o = TownLens.pick(W, wxAt(px), wyAt(py), cam.z); return o ? { object: o, model: TownLens.describe(o, lens()) } : null;
+  const wx = wxAt(px), wy = wyAt(py);
+  for (const tr of lastTrains) {
+    for (const car of tr.cars) {
+      const z = W.elev ? W.elev(car.cx, car.cy) : 0, topY = (car.x + car.y) * 16 - z - 52;
+      const box = { x: car.x, y: car.y, w: car.w, h: car.h, z, bb: [0, topY, 0, 0] };
+      if (TownLens.inPrism(box, wx, wy)) return { train: tr, model: movers.tooltip(tr, areaAt(car.cx, car.cy)) };
+    }
+  }
+  const o = TownLens.pick(W, wx, wy, cam.z); return o ? { object: o, model: TownLens.describe(o, lens()) } : null;
 }
 function portrait(c, id) {
   const g = c.getContext('2d'), w = c.width, h = c.height, v = seen.get(id), sp = opt.style === 'pixel' && Engine.getResidentSprite8Bit(v.preset); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); c.className = sp ? 'pixelated' : '';
@@ -483,8 +585,70 @@ const source = {
   log: id => ({ rev: logRev, list: town.journal.filter(e => !id || e.ids.includes(id)).map(e => ({ t: e.tick, k: e.kind, group: GROUP[e.kind] || 'day', color: (byId(id || e.ids[0]) || {}).color, text: () => e.text, src: e.lines && e.src, lines: e.lines && e.lines.map(l => ({ name: (byId(l.id) || { name: '' }).name, text: l.text })) })) }),
   diary: id => town.diaries[id] || [], diaryRev: () => diaryRev, time, dayOf, portrait, look: () => opt.style, hit,
   cam: { pan: (dx, dy) => setView(cam.x - dx / cam.z, cam.y - dy / cam.z), zoomAt, zoom: zoomBy, fit: () => flyTo((WX0 + WX1) / 2, (WY0 + WY1) / 2, fitZoom(), 600), halt: () => { cam.anim = null; }, mini: (fx, fy) => setView(WX0 + fx * WW - offX() / cam.z, WY0 + fy * WH - offY() / cam.z) },
-  onFollow: chase, onLayout: () => { const was = edge; edge = UI ? UI.insets() : edge; resize(); if (!cam.chase) { cam.x += ((was.l - was.r) - (edge.l - edge.r)) / 2 / cam.z; keepIn(); } },
+  onFollow: id => { if (id) stopDirector(); chase(id); syncDirectorUI(); },
+  onInteract: () => { stopDirector(); },
+  onEscape: () => { let used = false; if ($('awayCard') && !$('awayCard').hidden) { hideAway(); used = true; } if (stopDirector()) used = true; return used; },
+  isDirecting: () => director.active,
+  onLayout: () => { const was = edge; edge = UI ? UI.insets() : edge; resize(); if (!cam.chase) { cam.x += ((was.l - was.r) - (edge.l - edge.r)) / 2 / cam.z; keepIn(); } },
 };
+
+// ---------- B4: "While you were away" catch-up card ----------
+function hideAway() { const c = $('awayCard'); if (c) c.hidden = true; }
+function focusHighlight(entry) {
+  stopDirector();
+  if (UI) UI.release();
+  let pt = null;
+  if (entry.zoneId && zoneById.has(entry.zoneId)) {
+    const z = zoneById.get(entry.zoneId);
+    pt = iso(z.X + z.W / 2, z.Y + z.H / 2);
+  } else if (entry.ids && entry.ids.length) {
+    const r = byId(entry.ids[0]), v = r && seen.get(r.id);
+    if (r && v) pt = iso(...spotOf(r, v));
+  }
+  if (!pt) {
+    const z = W.zones.find(q => q.label === 'Kamakura Station' || q.label === 'Komachi-dori Shops') || W.zones[0];
+    if (z) pt = iso(z.X + z.W / 2, z.Y + z.H / 2);
+  }
+  if (pt) flyTo(pt[0], pt[1] - 20, Math.min(ZMAX, Math.max(0.75, cam.z)), 850);
+}
+async function checkAway(fromTick, toTick) {
+  if (fromTick == null || toTick - fromTick < AWAY_MIN_TICKS) return;
+  try {
+    const res = await fetch(API + '/chronicle?limit=100');
+    if (!res.ok) return;
+    const data = await res.json();
+    const summary = Away.summarize(data.entries || [], fromTick, toTick, { minTicks: AWAY_MIN_TICKS });
+    if (!summary) return;
+    const card = $('awayCard'), list = $('awayList'), closer = $('awayCloser');
+    $('awayElapsed').textContent = summary.elapsedLabel;
+    list.textContent = '';
+    for (const e of summary.highlights) {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button'; b.className = 'away-item';
+      const meta = document.createElement('span'); meta.className = 'away-meta';
+      const z = e.zoneId && zoneById.get(e.zoneId);
+      meta.textContent = `Day ${e.day} · ${time(e.tick)}` + (z ? ` · ${z.label}` : '');
+      const tx = document.createElement('span'); tx.textContent = e.text;
+      b.append(meta, tx);
+      b.addEventListener('click', () => focusHighlight(e));
+      li.append(b); list.append(li);
+    }
+    closer.textContent = '';
+    if (summary.closer.length) {
+      const lb = document.createElement('b'); lb.textContent = 'Who grew closer:';
+      closer.append(lb);
+      for (const c of summary.closer) {
+        const chip = document.createElement('span'); chip.className = 'away-chip';
+        chip.textContent = `${c.names} · ${c.tier === 'Close friend' ? 'Close friends' : 'Friends'}`;
+        closer.append(chip);
+      }
+      closer.hidden = false;
+    } else {
+      closer.hidden = true;
+    }
+    card.hidden = false;
+  } catch { /* ignore transient network failure */ }
+}
 
 // ---------- connection ----------
 function setLive(on) { $('live').className = 'live' + (on ? '' : ' down'); $('liveText').textContent = t(on ? 'ob.live' : 'ob.offline'); }
@@ -496,11 +660,29 @@ await ready;
 settleHomes(); resize();
 for (const [attr, set] of [['data-i18n', (e, s) => { e.textContent = s; }], ['data-i18n-aria', (e, s) => e.setAttribute('aria-label', s)], ['data-i18n-title', (e, s) => e.setAttribute('title', s)]]) for (const e of document.querySelectorAll(`[${attr}]`)) set(e, t(e.getAttribute(attr)));
 setLive(true);
-UI = ObserverUI.create(source); edge = UI.insets();
-{ // the opening view: the street where most residents work
-  const n = {}; for (const r of town.residents) n[r.workZoneId] = (n[r.workZoneId] || 0) + (zoneById.get(r.workZoneId).t === 'com' ? 1.5 : 1) + (zoneById.get(r.workZoneId).mark ? 1 : 0);
-  const z = zoneById.get(Object.keys(n).sort((a, b) => n[b] - n[a])[0]), c = iso(z.X + z.W / 2, z.Y + z.H / 2); cam.x = c[0] - offX() / cam.z; cam.y = c[1] - offY() / cam.z; keepIn();
+UI = ObserverUI.create(source);
+UI.layout(); edge = UI.insets();
+lastTrains = movers.trainsAt(town.tick, 0);
+{ // B1 + B2: Smart opening shot (frames an awake resident immediately; Auto-Director starts automatically)
+  const open = director.step(performance.now(), directorSnap(lastTrains), directorView(), { opening: true });
+  if (open) { cam.z = open.target.z; cam.x = open.target.x; cam.y = open.target.y; keepIn(); syncDirectorUI(); }
+  else {
+    const n = {}; for (const r of town.residents) n[r.workZoneId] = (n[r.workZoneId] || 0) + (zoneById.get(r.workZoneId).t === 'com' ? 1.5 : 1) + (zoneById.get(r.workZoneId).mark ? 1 : 0);
+    const z = zoneById.get(Object.keys(n).sort((a, b) => n[b] - n[a])[0]), c = iso(z.X + z.W / 2, z.Y + z.H / 2); cam.x = c[0] - offX() / cam.z; cam.y = c[1] - offY() / cam.z; keepIn();
+  }
 }
+$('watchBtn').addEventListener('click', () => {
+  if (director.active) { stopDirector(); return; }
+  if (UI.following) UI.follow(null);
+  director.start(performance.now());
+  const open = director.step(performance.now(), directorSnap(lastTrains), directorView());
+  if (open) flyTo(open.target.cx, open.target.cy, open.target.z, 1000);
+  syncDirectorUI(); UI.render();
+});
+$('awayClose').addEventListener('click', hideAway);
+if (!awayChecked) { awayChecked = true; Away.writeSeen(SLUG, town.tick); lastSavedTick = town.tick; checkAway(initialSeenTick, town.tick); }
+window.addEventListener('pagehide', () => { if (town) Away.writeSeen(SLUG, town.tick); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && town) Away.writeSeen(SLUG, town.tick); });
 function setStyle(s) {
   opt.style = s; pref.set('style', s); Engine.setOutlines(s !== 'clean'); cv.className = mini.className = s === 'pixel' ? 'pixelated' : '';
   for (const b of document.querySelectorAll('[data-style]')) b.setAttribute('aria-pressed', String(b.dataset.style === s));
@@ -511,10 +693,12 @@ for (const k of ['labels', 'grid']) {
   const b = $(k + 'Btn'), sync = () => b.setAttribute('aria-pressed', String(opt[k])); sync();
   b.addEventListener('click', () => { opt[k] = !opt[k]; pref.set(k, opt[k] ? '1' : '0'); sync(); });
 }
-UI.layout(); setStyle(opt.style); $('loading').remove();
+setStyle(opt.style); $('loading').remove();
 
 function frame() {
   requestAnimationFrame(frame); const now = performance.now();
+  const frac = reduce ? 0 : clamp((now - tickAt) / 1000, 0, 0.999);
+  lastTrains = movers.trainsAt(town.tick, frac);
   moveResidents(now); moveCam(now); draw(now);
   UI.hoverTick(now, cam.x.toFixed(1) + cam.y.toFixed(1) + cam.z.toFixed(3)); UI.zoomText(Math.round(cam.z * 100) + '%');
   const busy = now - moving < 120, budget = busy ? 7 : 14;

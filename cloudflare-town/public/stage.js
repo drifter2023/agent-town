@@ -19,12 +19,13 @@ function inFront(o, r) {
 
 function create(W, { pixelArt = null, make = () => document.createElement('canvas'), room = 9e6 } = {}) {
   const grid = new Map(), [WX0, WY0] = W.BOUNDS || [0, 0];
-  for (const o of W.OBJ) for (let j = Math.floor(o.bb[1] / C); j <= Math.floor(o.bb[3] / C); j++) for (let i = Math.floor(o.bb[0] / C); i <= Math.floor(o.bb[2] / C); i++) { const k = i * 100003 + j, a = grid.get(k); if (a) a.push(o); else grid.set(k, [o]); }
+  for (const o of W.OBJ) { if (o.skip) continue; for (let j = Math.floor(o.bb[1] / C); j <= Math.floor(o.bb[3] / C); j++) for (let i = Math.floor(o.bb[0] / C); i <= Math.floor(o.bb[2] / C); i++) { const k = i * 100003 + j, a = grid.get(k); if (a) a.push(o); else grid.set(k, [o]); } }
   const feet = (x, y) => [(x - y) * 32, (x + y) * 16 - (W.elev ? W.elev(x, y) : 0)];
 
-  /** Everything in front of somebody whose feet are at x, y (in tiles, the middle of a tile is .5): { objects, tiles } */
-  function blockers(x, y) {
-    const r = { x: x - HALF, y: y - HALF, w: 2 * HALF, h: 2 * HALF }, [wx, wy] = feet(x, y), b = [wx + BOX[0], wy + BOX[1], wx + BOX[2], wy + BOX[3]], seen = new Set(), objects = [], tiles = [];
+  /** Everything in front of somebody (or a mover with footprint w x h) whose center is at x, y (in tiles): { objects, tiles } */
+  function blockers(x, y, opts) {
+    const rw = opts && opts.w ? opts.w : 2 * HALF, rh = opts && opts.h ? opts.h : 2 * HALF, bx = opts && opts.box ? opts.box : BOX;
+    const r = { x: x - rw / 2, y: y - rh / 2, w: rw, h: rh }, [wx, wy] = feet(x, y), b = [wx + bx[0], wy + bx[1], wx + bx[2], wy + bx[3]], seen = new Set(), objects = [], tiles = [];
     for (let j = Math.floor(b[1] / C); j <= Math.floor(b[3] / C); j++) for (let i = Math.floor(b[0] / C); i <= Math.floor(b[2] / C); i++) for (const o of grid.get(i * 100003 + j) || []) {
       if (seen.has(o) || o.bb[0] >= b[2] || o.bb[2] <= b[0] || o.bb[1] >= b[3] || o.bb[3] <= b[1]) continue; seen.add(o); if (inFront(o, r)) objects.push(o);
     }
@@ -62,11 +63,12 @@ function create(W, { pixelArt = null, make = () => document.createElement('canva
    * -> { c, ghost, x0, y0 (world pixels), hidden: is anything in front }
    */
   function dress(v, paint) {
-    const key = [v.x.toFixed(3), v.y.toFixed(3), v.k, v.L, v.style, v.key, v.ghost ? 1 : 0].join('|'), was = kept.get(v.id); if (was && was.key === key) return was;
-    const [wx, wy] = feet(v.x, v.y), k = v.k, px = v.style === 'pixel', x0 = wx + BOX[0], y0 = wy + BOX[1], w = Math.ceil((BOX[2] - BOX[0]) * k), h = Math.ceil((BOX[3] - BOX[1]) * k);
+    const bx = v.box || BOX;
+    const key = [v.x.toFixed(3), v.y.toFixed(3), v.k, v.L, v.style, v.key, v.ghost ? 1 : 0, v.w || '', v.h || ''].join('|'), was = kept.get(v.id); if (was && was.key === key) return was;
+    const [wx, wy] = feet(v.x, v.y), k = v.k, px = v.style === 'pixel', x0 = wx + bx[0], y0 = wy + bx[1], w = Math.ceil((bx[2] - bx[0]) * k), h = Math.ceil((bx[3] - bx[1]) * k);
     const now = was || { c: make(), ghost: null, g2: null }; now.key = key; now.x0 = x0; now.y0 = y0; now.sum = null;
-    const g = clear(now.c, w, h); g.imageSmoothingEnabled = !px; g.setTransform(k, 0, 0, k, -BOX[0] * k, -BOX[1] * k); paint(g); g.setTransform(1, 0, 0, 1, 0, 0);
-    const { objects, tiles } = blockers(v.x, v.y); now.ghost = null; now.hidden = objects.length + tiles.length > 0; if (!now.hidden) { kept.set(v.id, now); return now; }
+    const g = clear(now.c, w, h); g.imageSmoothingEnabled = !px; g.setTransform(k, 0, 0, k, -bx[0] * k, -bx[1] * k); paint(g); g.setTransform(1, 0, 0, 1, 0, 0);
+    const { objects, tiles } = blockers(v.x, v.y, v.w || v.h || v.box ? { w: v.w, h: v.h, box: bx } : null); now.ghost = null; now.hidden = objects.length + tiles.length > 0; if (!now.hidden) { kept.set(v.id, now); return now; }
     const m = clear(pool.mask ||= make(), w, h); m.imageSmoothingEnabled = !px;
     for (const o of objects) { const s = silhouette(o, v.L, v.style), X = Math.round((s.x0 - x0) * k), Y = Math.round((s.y0 - y0) * k); m.drawImage(s.c, X, Y, Math.round((s.x0 + s.w - x0) * k) - X, Math.round((s.y0 + s.h - y0) * k) - Y); }
     if (tiles.length) { m.beginPath(); for (const c of tiles) c.forEach((p, i) => { const X = (p[0] - x0) * k, Y = (p[1] - y0) * k; if (i) m.lineTo(X, Y); else m.moveTo(X, Y); }); m.fillStyle = m.strokeStyle = '#000'; m.lineWidth = 1; m.fill(); m.stroke(); }

@@ -5,7 +5,7 @@ importScripts('/engine.js', '/observer.js', '/atmosphere.js');
 let W = null;
 self.onmessage = ({ data: d }) => {
   if (d.plan) {
-    W = self.AgentTownEngine.createWorld(d.plan, { noStaticResidents: true }); self.AgentTownEngine.setOutlines(true); self.postMessage({ ready: true });
+    W = self.AgentTownEngine.createWorld(d.plan, { noStaticResidents: true, noStaticTrains: !!(d.plan && d.plan.railLines && d.plan.railLines.length) }); self.AgentTownEngine.setOutlines(true); self.postMessage({ ready: true });
     const l = Atmosphere.collect(W, TownLens); // objects travel as their index in W.OBJ, which is the same on both sides
     self.postMessage({ lights: { windows: l.windows.map(w => ({ ...w, o: w.o.i })), lamps: l.lamps.map(a => ({ ...a, o: a.o.i })) } });
     return;

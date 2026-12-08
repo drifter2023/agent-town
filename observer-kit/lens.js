@@ -560,7 +560,7 @@ function pick(W, wx, wy, zoom) {
   const tile = W.pick ? W.pick(wx, wy) : null, front = tile ? tile[0] + tile[1] : -1; // the ground seen here: a hill hides what stands behind it
   for (const ch of W.CHUNKS) {
     if (!ch.objs.length || wx < ch.bb[0] - pad || wx > ch.bb[2] + pad || wy < ch.bb[1] - pad || wy > ch.bb[3] + pad) continue;
-    for (const o of ch.objs) if (o.t !== 'r' && !(o.nd < front) && wx >= o.bb[0] - pad && wx <= o.bb[2] + pad && wy >= o.bb[1] - pad && wy <= o.bb[3] + pad) list.push(o);
+    for (const o of ch.objs) if (o.t !== 'r' && !o.skip && !(o.nd < front) && wx >= o.bb[0] - pad && wx <= o.bb[2] + pad && wy >= o.bb[1] - pad && wy <= o.bb[3] + pad) list.push(o);
   }
   list.sort((a, b) => b.s - a.s);
   const g = probeCtx();

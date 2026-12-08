@@ -1,8 +1,9 @@
-import type { Env, JournalEntry, TickDiff, TownPlan } from './types.ts';
+import type { ChronicleResponse, Env, JournalEntry, TickDiff, TownPlan } from './types.ts';
 import { DEFAULT_PLAN } from './default-plan.ts';
 import { TownGrid } from './map-grid.ts';
 import { REAL_MS_PER_GAME_MINUTE, STATE_VERSION, buildSnapshot, createInitialState, diariesOf, eventShown, formatTime, reviveState, stepSimulation, viewResidents, type SimState } from './sim.ts';
-import { seedOf, weatherAt } from './life.ts';
+import { dayOf, seedOf, weatherAt } from './life.ts';
+import { CHRONICLE_DEFAULT_LIMIT, CHRONICLE_MAX_LIMIT, CHRONICLE_RETENTION_DAYS, backfillChronicleFromJournal, extractChronicleForTick, freshDayTracker, parseChronicleRow, type DayTracker, type NewChronicleRow } from './chronicle.ts';
 import { defaultTown, townsOf } from './towns.ts';
 import { AI_DAILY_CALLS, DEFAULT_MODEL, aiRunner, applyAnswer, buildAsk, callModel, canAfford, charge, freshBudget, loadBudget, mayCall, nextJob, noteFailure, readAnswer, settle, type AiRun } from './llm.ts';
 
@@ -50,6 +51,7 @@ export class TownDurableObject {
   private readonly ai: AiRun | null;
   private stray: boolean | null = null; // asked once per start: neither the list nor the id changes while it runs
   private readonly written = new Map<string, string>(); // what `map`, `anchor` and `slug` hold in SQLite, so they are written only when they change
+  private dayTracker: DayTracker = freshDayTracker(1);
 
   constructor(ctx: DurableObjectState, env: Env) {
     this.ctx = ctx;
@@ -83,6 +85,18 @@ export class TownDurableObject {
         k TEXT PRIMARY KEY,
         v TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS chronicle (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tick INTEGER NOT NULL,
+        day INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        ids TEXT NOT NULL,
+        zone_id TEXT,
+        text TEXT NOT NULL,
+        meta TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_chronicle_tick ON chronicle(tick DESC, id DESC);
+      CREATE INDEX IF NOT EXISTS idx_chronicle_day ON chronicle(day);
     `);
     const getKv = <T>(key: string): T | null => {
       const rows = [...this.ctx.storage.sql.exec('SELECT v FROM town_kv WHERE k = ?', key)], text = rows.length ? String(rows[0].v) : null;
@@ -105,7 +119,56 @@ export class TownDurableObject {
     this.budget = loadBudget(getKv('ai'));
     this.slug ||= getKv<string>('slug') ?? '';
     this.savedTick = sim.tick;
+    this.dayTracker = freshDayTracker(dayOf(sim.tick));
     if (!anchor || raw?.v !== STATE_VERSION || !this.written.has('map')) this.save(); // otherwise it is all there already
+    this.seedChronicleIfEmpty();
+  }
+
+  private seedChronicleIfEmpty(): void {
+    const sim = this.sim;
+    if (!sim || sim.journal.length <= 1) return;
+    const rows = [...this.ctx.storage.sql.exec('SELECT COUNT(*) AS n FROM chronicle')];
+    const count = rows.length ? Number((rows[0] as Record<string, unknown>).n ?? 0) : 0;
+    if (count > 0) return;
+    this.recordChronicle(backfillChronicleFromJournal(sim, this.plan!));
+  }
+
+  private recordChronicle(rows: NewChronicleRow[]): void {
+    if (!rows.length) return;
+    let pruneDay = 0;
+    for (const r of rows) {
+      this.ctx.storage.sql.exec(
+        'INSERT INTO chronicle (tick, day, kind, ids, zone_id, text, meta) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        r.tick,
+        r.day,
+        r.kind,
+        JSON.stringify(r.ids),
+        r.zoneId ?? null,
+        r.text,
+        r.meta ? JSON.stringify(r.meta) : null,
+      );
+      if (r.kind === 'summary') pruneDay = Math.max(pruneDay, r.day);
+    }
+    if (pruneDay > CHRONICLE_RETENTION_DAYS) {
+      this.ctx.storage.sql.exec('DELETE FROM chronicle WHERE day <= ?', pruneDay - CHRONICLE_RETENTION_DAYS);
+    }
+  }
+
+  private queryChronicle(before: number | null, limit: number): ChronicleResponse {
+    const sim = this.sim!;
+    const safeLimit = Math.max(1, Math.min(CHRONICLE_MAX_LIMIT, Math.floor(limit) || CHRONICLE_DEFAULT_LIMIT));
+    const rawRows = before != null && Number.isFinite(before)
+      ? [...this.ctx.storage.sql.exec('SELECT id, tick, day, kind, ids, zone_id, text, meta FROM chronicle WHERE tick < ? ORDER BY tick DESC, id DESC LIMIT ?', Math.floor(before), safeLimit)]
+      : [...this.ctx.storage.sql.exec('SELECT id, tick, day, kind, ids, zone_id, text, meta FROM chronicle ORDER BY tick DESC, id DESC LIMIT ?', safeLimit)];
+    const entries = rawRows.map(r => parseChronicleRow(r as Record<string, unknown>));
+    return {
+      slug: this.slug || this.plan!.slug,
+      tick: sim.tick,
+      day: dayOf(sim.tick),
+      retentionDays: CHRONICLE_RETENTION_DAYS,
+      entries,
+      nextBefore: entries.length === safeLimit ? entries[entries.length - 1].tick : null,
+    };
   }
 
   private putKv(key: string, val: unknown): void {
@@ -149,7 +212,9 @@ export class TownDurableObject {
     const newJournal: JournalEntry[] = [];
     const trails = new Map<string, Array<[number, number]>>(sim.residents.map(r => [r.id, []]));
     for (let i = 0; i < due; i++) {
-      newJournal.push(...stepSimulation(sim, this.plan!, this.grid!));
+      const tickJournal = stepSimulation(sim, this.plan!, this.grid!);
+      newJournal.push(...tickJournal);
+      this.recordChronicle(extractChronicleForTick(sim, this.plan!, tickJournal, this.dayTracker));
       for (const r of sim.residents) trails.get(r.id)!.push(...r.trail);
     }
     if (sim.tick - this.savedTick >= SAVE_EVERY_TICKS) this.save();
@@ -250,6 +315,13 @@ export class TownDurableObject {
       });
     }
     if (path === '/plan') return json(this.plan);
+    if (path === '/chronicle') {
+      const bParam = url.searchParams.get('before');
+      const lParam = url.searchParams.get('limit');
+      const before = bParam != null && bParam !== '' && /^\d+$/.test(bParam) ? Number(bParam) : null;
+      const limit = lParam != null && lParam !== '' && /^\d+$/.test(lParam) ? Number(lParam) : CHRONICLE_DEFAULT_LIMIT;
+      return json(this.queryChronicle(before, limit), 200, { 'cache-control': 'public, max-age=60' });
+    }
     return json({ error: 'Not found', path }, 404);
   }
 }

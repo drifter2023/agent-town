@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { DatabaseSync } from 'node:sqlite';
 import { performance } from 'node:perf_hooks';
 import { DEFAULT_PLAN } from '../src/default-plan.ts';
 import { TownGrid } from '../src/map-grid.ts';
 import { REAL_MS_PER_GAME_MINUTE, buildSnapshot, createInitialState, ideaAllowed, residentState, reviveState, stepSimulation, viewResidents } from '../src/sim.ts';
 import { POSTS, VOICES, eventFact, eventsOf, helloOf, isOpenAt, pairKey, placeOf, seedOf, weatherAt } from '../src/life.ts';
 import { AI_DAILY_CALLS, AI_DAILY_NEURONS, AI_GAP_MS, applyAnswer, buildAsk, canAfford, charge, cleanLine, freshBudget, loadBudget, mayCall, nextJob, noteFailure, readAnswer, settle, worstCost, wrongTalk } from '../src/llm.ts';
+import { CHRONICLE_RETENTION_DAYS, extractChronicleForTick, freshDayTracker } from '../src/chronicle.ts';
 import { TownDurableObject, planId } from '../src/town-do.ts';
 import worker from '../src/index.ts';
 
-const STEPS = 11;
+const STEPS = 12;
 const zoneById = new Map(DEFAULT_PLAN.zones.map(z => [z.id, z]));
 
 // 1. Grid decode & memory budget check
@@ -253,7 +255,7 @@ const nameId = name => ({ name, toString: () => 'id-of-' + name, equals: o => St
 const ctx = {
   id: nameId('kamakura'),
   storage: {
-    sql: { exec(sql, ...p) { if (/SELECT v/.test(sql)) return kv.has(p[0]) ? [{ v: kv.get(p[0]) }] : []; if (/INSERT/.test(sql)) kv.set(p[0], p[1]); return []; } },
+    sql: { exec(sql, ...p) { if (/SELECT v/.test(sql)) return kv.has(p[0]) ? [{ v: kv.get(p[0]) }] : []; if (/INSERT INTO town_kv/.test(sql)) kv.set(p[0], p[1]); return []; } },
     async getAlarm() { return alarmAt; },
     async setAlarm(ts) { alarmAt = ts; },
   },
@@ -266,12 +268,12 @@ const call = (p, method = 'GET', body) => worker.fetch(new Request('https://loca
 const tick = async () => (await (await call('/state')).json()).snapshot.tick;
 const start = await tick();
 assert.equal(start, 420);
-for (const p of ['/tick', '/wish', '/whisper', '/talk', '/key', '/plan', '/state', '/speed', '/pause']) {
+for (const p of ['/tick', '/wish', '/whisper', '/talk', '/key', '/plan', '/state', '/chronicle', '/speed', '/pause']) {
   for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) assert.equal((await call(p, method, '{"steps":60,"residentId":"mei","text":"Go to the beach"}')).status, 405, method + ' ' + p);
 }
 asked.length = 0;
 for (const p of ['/tick', '/tick?steps=60', '/whisper', '/state/x', '/wsx']) assert.equal((await call(p)).status, 404);
-for (const slug of ['nowhere', 'agent-town', 'kamakura2', 'kamakura%20', '%E0%A4%A', '..%2fkamakura', 'x'.repeat(5000), '__proto__', '']) for (const p of ['', '/', '/state', '/ws', '/plan']) for (const method of ['GET', 'POST']) assert.equal((await worker.fetch(new Request(`https://local/api/town/${slug}${p}`, { method }), env)).status, 404, `${method} ${slug.slice(0, 20)}${p}`);
+for (const slug of ['nowhere', 'agent-town', 'kamakura2', 'kamakura%20', '%E0%A4%A', '..%2fkamakura', 'x'.repeat(5000), '__proto__', '']) for (const p of ['', '/', '/state', '/ws', '/plan', '/chronicle']) for (const method of ['GET', 'POST']) assert.equal((await worker.fetch(new Request(`https://local/api/town/${slug}${p}`, { method }), env)).status, 404, `${method} ${slug.slice(0, 20)}${p}`);
 for (const p of ['/api/', '/api/towns', '/api/town']) assert.equal((await worker.fetch(new Request('https://local' + p), env)).status, 404);
 assert.deepEqual(asked, [], 'no object is made for a town that does not exist');
 assert.equal((await worker.fetch(new Request('https://local/api/town/Kamakura/state'), env)).status, 200); assert.equal((await worker.fetch(new Request('https://local/api/town/second/state'), { ...env, TOWNS: 'kamakura, second' })).status, 200); assert.deepEqual(asked.splice(0), ['kamakura', 'second'], 'TOWNS adds to the list');
@@ -286,7 +288,7 @@ assert.ok(!('wishes' in (await (await call('/state')).json()).snapshot));
 console.log(`[8/${STEPS}] Observer only: every write method is refused (405), WebSocket commands are ignored, no state changed`);
 { // Towns that earlier versions made for any name: they go for good, at their next alarm or visit. The real one never does
   const make = (name, more = {}) => {
-    const box = { kv: new Map([['sim', '{}'], ['map', '"x"']]), alarm: now, closed: 0, log: [] }, c = { ...ctx, id: nameId(name), getWebSockets: () => [{ send() {}, close() { box.closed++; } }], storage: { sql: { exec(q, ...p) { box.log.push(q); if (/SELECT v/.test(q)) return box.kv.has(p[0]) ? [{ v: box.kv.get(p[0]) }] : []; if (/INSERT/.test(q)) box.kv.set(p[0], p[1]); return []; } }, async getAlarm() { return box.alarm; }, async setAlarm(t) { box.alarm = t; }, async deleteAlarm() { box.alarm = null; }, async deleteAll() { box.kv.clear(); } } };
+    const box = { kv: new Map([['sim', '{}'], ['map', '"x"']]), alarm: now, closed: 0, log: [] }, c = { ...ctx, id: nameId(name), getWebSockets: () => [{ send() {}, close() { box.closed++; } }], storage: { sql: { exec(q, ...p) { box.log.push(q); if (/SELECT v/.test(q)) return box.kv.has(p[0]) ? [{ v: box.kv.get(p[0]) }] : []; if (/INSERT INTO town_kv/.test(q)) box.kv.set(p[0], p[1]); return []; } }, async getAlarm() { return box.alarm; }, async setAlarm(t) { box.alarm = t; }, async deleteAlarm() { box.alarm = null; }, async deleteAll() { box.kv.clear(); } } };
     return { box, town: new TownDurableObject(c, { ...env, ...more }) };
   }, gone = b => b.kv.size === 0 && b.alarm === null && b.closed === 1 && b.log.length === 0, warn = console.warn; console.warn = () => {};
   const one = make('agent-town'); await one.town.alarm(); assert.ok(gone(one.box), 'at its next alarm');
@@ -326,7 +328,7 @@ kv.delete('map'); kv.set('plan', JSON.stringify(otherMap)); // as the first depl
 town = new TownDurableObject(ctx, env); assert.equal(await tick(), 420, 'another map: a new town');
 town = new TownDurableObject(ctx, env); now += 5_000; assert.equal(await tick(), 425, 'and that one goes on');
 { // What is written to SQLite: one row per save, and the map and the anchor only when they change
-  const rows = [], was = ctx.storage.sql.exec; ctx.storage.sql.exec = (q, ...p) => { if (/INSERT/.test(q)) rows.push(p[0]); return was(q, ...p); };
+  const rows = [], was = ctx.storage.sql.exec; ctx.storage.sql.exec = (q, ...p) => { if (/INSERT INTO town_kv/.test(q)) rows.push(p[0]); return was(q, ...p); };
   const t0 = now; for (let i = 1; i <= 600; i++) { now = t0 + i * 1000; await town.alarm(); }
   assert.deepEqual([...new Set(rows)], ['sim']); assert.equal(rows.length, 60, 'once in ten minutes of the town');
   rows.length = 0; const again = new TownDurableObject(ctx, env); await again.alarm(); assert.deepEqual(rows, [], 'and nothing at all for waking up'); ctx.storage.sql.exec = was; town = again;
@@ -338,7 +340,7 @@ console.log(`[9/${STEPS}] Clock: ${Math.round((nightMs - t0) / 1000)} real secon
 {
   const store = new Map(), out = []; let at = null, eyes = [], calls = [], answer = () => new Promise(() => {});
   now = 1_800_000_000_000; Date.now = () => now;
-  const c2 = { ...ctx, storage: { ...ctx.storage, sql: { exec(q, ...p) { if (/SELECT v/.test(q)) return store.has(p[0]) ? [{ v: store.get(p[0]) }] : []; if (/INSERT/.test(q)) store.set(p[0], p[1]); return []; } }, async getAlarm() { return at; }, async setAlarm(ts) { at = ts; } }, getWebSockets: () => eyes };
+  const c2 = { ...ctx, storage: { ...ctx.storage, sql: { exec(q, ...p) { if (/SELECT v/.test(q)) return store.has(p[0]) ? [{ v: store.get(p[0]) }] : []; if (/INSERT INTO town_kv/.test(q)) store.set(p[0], p[1]); return []; } }, async getAlarm() { return at; }, async setAlarm(ts) { at = ts; } }, getWebSockets: () => eyes };
   const e2 = { ...env, DEFAULT_TOWN: 'kamakura', AI: { run: (model, input, options) => { calls.push({ model, input, at: now }); return answer(input, options); } } };
   const open = async (slug = 'kamakura') => { const d = new TownDurableObject(c2, e2); await d.fetch(new Request(`https://local/api/town/${slug}/state`)); return d; };
   const watch = async (d, s) => { for (let i = 0; i < s; i++) { now += 1000; await d.alarm(); await Promise.resolve(); await Promise.resolve(); } }, tickOf = async d => (await (await d.fetch(new Request('https://local/api/town/kamakura/state'))).json()).snapshot.tick;
@@ -362,11 +364,11 @@ console.log(`[10/${STEPS}] AI mind in the Durable Object: never blocks, never ov
 // 11. The page: view controls only, and a tooltip for everything on the Kamakura map
 const pub = f => fs.readFileSync(new URL('../public/' + f, import.meta.url), 'utf8'), page = pub('index.html'), app = pub('app.js');
 const controls = [...page.matchAll(/<(button|input|select|textarea|form)\b([^>]*)>/g)].map(m => [m[1], (m[2].match(/id="([^"]+)"/) || m[2].match(/data-style="([^"]+)"/) || [])[1]]);
-const allowed = ['freeCam', 'tabTown', 'tabWho', 'more', 'chaseStop', 'openRoster', 'openBook', 'zoomOut', 'zoomIn', 'zoomFit', 'labelsBtn', 'gridBtn', 'cartoon', 'clean', 'pixel', 'hidePanels'];
+const allowed = ['freeCam', 'tabTown', 'tabWho', 'more', 'chaseStop', 'openRoster', 'openBook', 'watchBtn', 'awayClose', 'zoomOut', 'zoomIn', 'zoomFit', 'labelsBtn', 'gridBtn', 'cartoon', 'clean', 'pixel', 'hidePanels'];
 assert.deepEqual(controls.map(c => c[1]).sort(), allowed.sort());
 assert.ok(controls.every(c => c[0] === 'button'));
 assert.ok(!/method:\s*['"](POST|PUT|PATCH|DELETE)/i.test(app) && !/whisper|wish|\/tick|\/talk/i.test(app + page));
-{ const line = pub('line.js'), sends = [app, line, pub('stage.js')].flatMap(f => [...f.matchAll(/\.send\(([^)]*)\)/g)].map(m => m[1])); assert.deepEqual(sends, ['PING']); assert.match(line, /PING = '\{"type":"ping"\}'/); assert.ok(!/method:|fetch\(/.test(line + pub('stage.js')) && !/new [\w.]*WebSocket/.test(app + pub('stage.js')), 'one line to the town, and it only listens'); }
+{ const line = pub('line.js'), extra = pub('stage.js') + pub('movers.js') + pub('director.js') + pub('away.js'), sends = [app, line, extra].flatMap(f => [...f.matchAll(/\.send\(([^)]*)\)/g)].map(m => m[1])); assert.deepEqual(sends, ['PING']); assert.match(line, /PING = '\{"type":"ping"\}'/); assert.ok(!/method:|fetch\(/.test(line + extra) && !/new [\w.]*WebSocket/.test(app + extra), 'one line to the town, and it only listens'); }
 const hoverClasses = ['drag', 'on-person', 'over'], css = pub('styles.css');
 assert.deepEqual([...css.matchAll(/#map\.([\w-]+)\{/g)].map(m => m[1]).sort(), hoverClasses);
 const panels = css.replace(/#map\.[\w-]+\{[^}]*\}/g, '');
@@ -376,8 +378,9 @@ sandbox.window = sandbox; vm.createContext(sandbox);
 vm.runInContext(pub('engine.js'), sandbox);
 vm.runInContext(pub('observer.js') + '\nwindow.TownLens = TownLens;', sandbox);
 sandbox.PLAN = DEFAULT_PLAN;
-const W = vm.runInContext('AgentTownEngine.createWorld(PLAN, { noStaticResidents: true })', sandbox), Lens = sandbox.TownLens;
+const W = vm.runInContext('AgentTownEngine.createWorld(PLAN, { noStaticResidents: true, noStaticTrains: true })', sandbox), Lens = sandbox.TownLens;
 assert.deepEqual([...W.zones].map(z => z.label), DEFAULT_PLAN.zones.map(z => z.label), 'zones keep the order of the plan');
+assert.equal(W.OBJ.filter(o => o.skip).length, 5, 'the 5 static trains stay in W.OBJ for index stability but are skipped when drawing');
 const unknown = new Set(W.OBJ.filter(o => !Lens.entry(o)).map(o => Lens.keyOf(o)));
 assert.equal(unknown.size, 0, 'objects without a name: ' + [...unknown].join(', '));
 const at = minute => W.OBJ.map(o => Lens.describe(o, { lang: 'en', minute, time: m => String(m), place: () => 'x' })), noon = at(720), late = at(180);
@@ -394,7 +397,7 @@ if (W.elev) {
   for (const o of W.OBJ.filter(o => o.kit === 'deck')) { const f = Lens.footprint(o), y = /\/y/.test(o.v); assert.ok(Math.abs(f[0][1] - ((o.x + o.y) * 16 - o.z0)) < 1e-6 && Math.abs(f[2][1] - ((o.x + o.y + 2) * 16 - o.z1)) < 1e-6, 'a bridge slopes along its axis ' + y); }
   let seen = 0, hid = 0;
   for (const o of W.OBJ) {
-    if (o.kit === 'deck' || o.i % 5) continue;
+    if (o.kit === 'deck' || o.skip || o.i % 5) continue;
     const c = Lens.footprint(o), wx = (c[0][0] + c[2][0]) / 2, wy = (c[0][1] + c[2][1]) / 2, tile = W.pick(wx, wy), got = Lens.pick(W, wx, wy, 1);
     if (tile[0] + tile[1] > o.nd) { hid++; assert.notEqual(got, o, `${Lens.keyOf(o)} at ${o.x},${o.y} is behind a hill`); } else if (Lens.inPrism(o, wx, wy)) { seen++; assert.ok(got && got.s >= o.s, `${Lens.keyOf(o)} at ${o.x},${o.y} cannot be pointed at`); }
   }
@@ -484,4 +487,186 @@ if (W.elev) {
   console.log('      Sky: rose, gold and clear from 5:00 to 6:30; gold, rose and dusk from 16:30 to 18:30; never a jump');
 }
 assert.ok(viewResidents(sim, DEFAULT_PLAN).every(r => r.activity && r.state));
+
+// 12. Deploy 2: Running Enoden & JR trains (A3), Smart opening shot & Auto-Director (B1/B2), 400-day Chronicle & While-you-were-away (B3/B4)
+{
+  // A3: Movers deterministic timetable, station pauses, spacing, reduced-motion, and tooltip
+  assert.ok(Array.isArray(DEFAULT_PLAN.railLines) && DEFAULT_PLAN.railLines.length === 2, 'railLines bundled in DEFAULT_PLAN');
+  assert.equal(planId(DEFAULT_PLAN), '8b6de220-118c', 'adding railLines keeps planId identical');
+  vm.runInContext(pub('movers.js') + '\nwindow.Movers = Movers;', sandbox);
+  const M = sandbox.Movers.create(DEFAULT_PLAN);
+  assert.equal(M.hasRails, true);
+  let night = 0, dayMoving = 0, maxGap = 0, gap = 0, enodenOverlap = 0;
+  const stops = new Set();
+  for (let m = 0; m < 1440; m++) {
+    const tr = M.trainsAt(m, 0.25);
+    assert.deepEqual(tr, M.trainsAt(m, 0.25), 'pure deterministic function of tick + frac');
+    if (m < 300) { night += tr.length; continue; }
+    const enodens = tr.filter(t => t.kind === 'enoden');
+    if (enodens.length > 1) enodenOverlap++;
+    if (tr.some(t => t.state === 'moving' || t.state === 'arriving')) { dayMoving++; gap = 0; } else { gap++; if (gap > maxGap) maxGap = gap; }
+    for (const t of tr) {
+      if (t.state === 'stopped' && t.station) stops.add(`${t.kind}:${t.station}`);
+      // Verify adjacent cars are cleanly spaced (~3 tiles)
+      for (let i = 1; i < t.cars.length; i++) {
+        const d = Math.hypot(t.cars[i].cx - t.cars[i - 1].cx, t.cars[i].cy - t.cars[i - 1].cy);
+        assert.ok(d >= 2.1 && d <= 3.1, `${t.id} car spacing ${d.toFixed(2)} at m=${m}`);
+      }
+      const tip = M.tooltip(t, 'Railway');
+      assert.ok(tip.name && tip.status && tip.category === 'Transport');
+    }
+  }
+  assert.equal(night, 0, 'no trains run before 5:00 AM');
+  assert.equal(enodenOverlap, 0, 'zero single-track Enoden collisions');
+  assert.ok(maxGap <= 20, `max gap without a moving train is ${maxGap}s (target <= 20s)`);
+  assert.deepEqual([...stops].sort(), ['enoden:Hase Station', 'enoden:Kamakura Station', 'enoden:Yuigahama Station', 'jr:Kamakura Station']);
+  // Verify Stage blockers accept train car footprint and skip static trains
+  const S = sandbox.Stage.create(W);
+  const bAtHase = S.blockers(49.5, 109.5, { w: 3, h: 1, box: M.CAR_BOX });
+  assert.ok(bAtHase.objects.every(o => !o.skip), 'skipped static trains never occlude moving trains');
+  assert.ok(bAtHase.objects.some(o => o.kit === 'platform'), 'Hase Station platform stands in front of the Enoden track');
+
+  // B1 + B2: Smart opening shot & Auto-Director scoring, framing, hold, conversation lock, and anti-repeat
+  vm.runInContext(pub('director.js') + '\nwindow.Director = Director;', sandbox);
+  const Dir = sandbox.Director;
+  const iso = (x, y) => [(x - y) * 32, (x + y) * 16];
+  const makeSnap = (tick, residents, more = {}) => ({
+    tick, residents, journal: more.journal || [], event: more.event || null, trains: more.trains || [],
+    zones: DEFAULT_PLAN.zones, lotScale: 3, spotOf: r => [r.x + 0.5, r.y + 0.5], iso, isHidden: r => r.state === 'asleep', areaAt: () => 'Komachi-dori Shops',
+  });
+  const baseRes = [
+    { id: 'mei', name: 'Mei', x: 100, y: 80, state: 'out', activity: 'Visiting Komachi-dori Shops', mood: 'Cheerful', withId: null },
+    { id: 'tom', name: 'Tom', x: 102, y: 80, state: 'out', activity: 'Visiting Komachi-dori Shops', mood: 'Content', withId: null },
+    { id: 'hana', name: 'Hana', x: 110, y: 82, state: 'out', activity: 'Visiting Komachi-dori Shops', mood: 'Content', withId: null },
+  ];
+  // Opening shot always frames an awake resident
+  const open = Dir.pickOpening(makeSnap(600, baseRes));
+  assert.ok(open && open.people.length >= 1, 'opening shot frames an awake resident');
+  // Moment scoring priority: bond > event>=3 > ai-talk > routine-talk > train at station > scenic resident
+  const evZone = DEFAULT_PLAN.zones[0], L = 3, ex = evZone.x * L + 2, ey = evZone.y * L + 2;
+  const crowded = [
+    { id: 'mei', name: 'Mei', x: ex, y: ey, state: 'talk', activity: 'Talking with Tom', mood: 'Cheerful', withId: 'tom', talkSrc: 'ai' },
+    { id: 'tom', name: 'Tom', x: ex + 1, y: ey, state: 'talk', activity: 'Talking with Mei', mood: 'Content', withId: 'mei', talkSrc: 'ai' },
+    { id: 'hana', name: 'Hana', x: ex, y: ey + 1, state: 'talk', activity: 'Talking with Walt', mood: 'Content', withId: 'walt', talkSrc: 'routine' },
+    { id: 'walt', name: 'Walt', x: ex + 1, y: ey + 1, state: 'talk', activity: 'Talking with Hana', mood: 'Content', withId: 'hana', talkSrc: 'routine' },
+  ];
+  const scored = Dir.scoreMoments(makeSnap(600, crowded, {
+    journal: [{ tick: 600, kind: 'event', ids: ['mei', 'tom'], text: 'Mei and Tom are now close friends.' }],
+    event: { id: 'ev-1-0', name: 'Tea tasting', zoneId: evZone.id, from: 580, to: 650, off: false },
+    trains: [{ id: 'enoden-out', runKey: 'enoden-out#1', name: 'Enoden train', state: 'stopped', station: 'Hase Station', cx: 49.5, cy: 109.5 }],
+  }));
+  const kindOrder = scored.map(s => s.kind);
+  assert.ok(kindOrder.indexOf('bond') < kindOrder.indexOf('event'));
+  assert.ok(kindOrder.indexOf('event') < kindOrder.indexOf('ai-talk'));
+  assert.ok(kindOrder.indexOf('ai-talk') < kindOrder.indexOf('talk'));
+  assert.ok(kindOrder.indexOf('talk') < kindOrder.indexOf('train'));
+  assert.ok(kindOrder.indexOf('train') < kindOrder.indexOf('scenic'));
+  // Framing both speakers inside viewport clear of left/right side panels
+  const view = { vw: 1440, vh: 900, edge: { l: 328, r: 352, t: 0, b: 60 }, zmin: 0.15, zmax: 1.8 };
+  const pts = [iso(100, 80), iso(103, 81)];
+  const framed = Dir.framePoints(pts, view);
+  for (const [wx, wy] of pts) {
+    const sx = (wx - framed.x) * framed.z + view.vw / 2, sy = (wy - framed.y) * framed.z + view.vh / 2;
+    assert.ok(sx > view.edge.l + 30 && sx < view.vw - view.edge.r - 30, `speaker sx=${sx.toFixed(0)} inside free area`);
+    assert.ok(sy > view.edge.t + 30 && sy < view.vh - view.edge.b - 30, `speaker sy=${sy.toFixed(0)} inside free area`);
+  }
+  // Auto-start default, conversation lock, hold 12-25s, anti-repeat, and immediate stop
+  const dir = Dir.create();
+  assert.equal(dir.active, true, 'starts automatically on first visit');
+  const talkSnap = makeSnap(600, crowded.slice(0, 2));
+  const s0 = dir.step(1000, talkSnap, view, { opening: true });
+  assert.equal(s0.switched, true); assert.equal(s0.shot.isTalk, true);
+  assert.equal(dir.step(20_000, talkSnap, view).switched, false, 'stays on active conversation until it finishes');
+  // Once conversation ends and min hold passed, switches to a different target without repeating same person
+  const afterTalk = makeSnap(620, [
+    { id: 'mei', name: 'Mei', x: 100, y: 80, state: 'out', activity: 'Visiting Komachi-dori Shops', mood: 'Content', withId: null },
+    { id: 'hana', name: 'Hana', x: 120, y: 85, state: 'out', activity: 'Visiting Yuigahama Beach', mood: 'Content', withId: null },
+  ]);
+  const s1 = dir.step(21_000, afterTalk, view);
+  assert.equal(s1.switched, true); assert.equal(s1.shot.people[0], 'hana', 'avoids repeating previous person');
+  assert.equal(dir.stop(), true); assert.equal(dir.active, false, 'first-touch handoff stops Auto-Director immediately');
+
+  // B3: Permanent 400-day Chronicle in real SQLite + read-only API + Deploy 1 lossless upgrade
+  const db = new DatabaseSync(':memory:');
+  const sqlExec = (q, ...p) => {
+    if (/^\s*SELECT/i.test(q)) return db.prepare(q).all(...p);
+    if (!p.length && q.includes(';')) { db.exec(q); return []; }
+    db.prepare(q).run(...p);
+    return [];
+  };
+  let cAlarm = null;
+  let cNow = 1_900_000_000_000;
+  Date.now = () => cNow;
+  const cCtx = {
+    id: nameId('kamakura'),
+    storage: { sql: { exec: sqlExec }, async getAlarm() { return cAlarm; }, async setAlarm(t) { cAlarm = t; }, async deleteAlarm() { cAlarm = null; }, async deleteAll() {} },
+    getWebSockets: () => [],
+    acceptWebSocket() {},
+  };
+  // Seed a Deploy 1 database (town_kv ONLY, NO chronicle table!) at Day 50 to prove lossless upgrade!
+  db.exec('CREATE TABLE town_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+  const day50Sim = createInitialState(DEFAULT_PLAN, grid);
+  for (let i = 0; i < 1440; i++) stepSimulation(day50Sim, DEFAULT_PLAN, grid);
+  day50Sim.tick += 48 * 1440; // simulate Day 50 live town
+  db.prepare('INSERT INTO town_kv (k, v) VALUES (?, ?)').run('sim', JSON.stringify(day50Sim));
+  db.prepare('INSERT INTO town_kv (k, v) VALUES (?, ?)').run('anchor', JSON.stringify({ ms: cNow, tick: day50Sim.tick }));
+  db.prepare('INSERT INTO town_kv (k, v) VALUES (?, ?)').run('map', JSON.stringify(planId(DEFAULT_PLAN)));
+  db.prepare('INSERT INTO town_kv (k, v) VALUES (?, ?)').run('slug', JSON.stringify('kamakura'));
+
+  const cEnv = { TOWN: { idFromName: nameId, get: () => cTown }, ASSETS: { fetch: () => new Response('ok') } };
+  let cTown = new TownDurableObject(cCtx, cEnv);
+  const stRes = await (await worker.fetch(new Request('https://local/api/town/kamakura/state'), cEnv)).json();
+  assert.equal(stRes.snapshot.tick, day50Sim.tick, 'Deploy 2 resumes Deploy 1 Day 50+ town without reset');
+  // Advance 3 full town days in 60-tick unwatched batches (just like production alarms)
+  for (let m = 0; m < 72; m++) { cNow += 60_000; await cTown.alarm(); }
+  const chrRes = await worker.fetch(new Request('https://local/api/town/kamakura/chronicle?limit=100'), cEnv);
+  assert.equal(chrRes.status, 200);
+  assert.equal(chrRes.headers.get('cache-control'), 'public, max-age=60');
+  const chr = await chrRes.json();
+  assert.equal(chr.retentionDays, CHRONICLE_RETENTION_DAYS);
+  const byDay = Object.groupBy(chr.entries, e => e.day);
+  const fullDays = Object.entries(byDay).filter(([d]) => Number(d) > 50 && Number(d) < chr.day);
+  assert.ok(fullDays.length >= 2, 'recorded full simulated days');
+  for (const [d, rows] of fullDays) {
+    assert.ok(rows.length >= 6 && rows.length <= 20, `day ${d} has ${rows.length} rows (target ~10-15/day)`);
+    assert.equal(rows.filter(r => r.kind === 'summary').length, 1, `day ${d} has exactly 1 summary`);
+    assert.ok(rows.some(r => r.kind === 'event'), `day ${d} records town events`);
+  }
+  // Pagination via ?before=<tick>&limit=5
+  const p1 = await (await worker.fetch(new Request('https://local/api/town/kamakura/chronicle?limit=5'), cEnv)).json();
+  assert.equal(p1.entries.length, 5); assert.ok(p1.nextBefore != null);
+  const p2 = await (await worker.fetch(new Request(`https://local/api/town/kamakura/chronicle?before=${p1.nextBefore}&limit=5`), cEnv)).json();
+  assert.ok(p2.entries.length > 0 && p2.entries.every(e => e.tick < p1.nextBefore), 'before cursor returns strictly older entries');
+  // 400-day retention & pruning check: insert old rows from Day 1..40 and advance to Day 450
+  const ins = db.prepare('INSERT INTO chronicle (tick, day, kind, ids, zone_id, text, meta) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  for (let d = 1; d <= 10; d++) ins.run(d * 1440 - 1, d, 'summary', '[]', null, `Day ${d} old summary.`, null);
+  const day450Sim = JSON.parse(db.prepare('SELECT v FROM town_kv WHERE k = ?').get('sim').v);
+  day450Sim.tick = 450 * 1440 - 5; // 5 minutes before end of Day 450
+  db.prepare('INSERT INTO town_kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run('sim', JSON.stringify(day450Sim));
+  db.prepare('INSERT INTO town_kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run('anchor', JSON.stringify({ ms: cNow, tick: day450Sim.tick }));
+  cTown = new TownDurableObject(cCtx, cEnv);
+  cNow += 10_000; await cTown.alarm(); // crosses Day 450 23:59 -> writes summary & prunes day <= 50!
+  const minKeptDay = db.prepare('SELECT MIN(day) AS m FROM chronicle').get().m;
+  assert.ok(minKeptDay > 50, `pruned all rows older than 400 days (min kept day = ${minKeptDay})`);
+  Date.now = realNow;
+
+  // B4: While-you-were-away catch-up summary
+  vm.runInContext(pub('away.js') + '\nwindow.Away = Away;', sandbox);
+  const Aw = sandbox.Away;
+  assert.equal(Aw.formatElapsed(120), '2 hours passed');
+  assert.equal(Aw.formatElapsed(3 * 1440), '3 days passed');
+  assert.equal(Aw.summarize(chr.entries, chr.tick - 30, chr.tick), null, 'below 60-min threshold shows nothing');
+  const sampleEntries = [
+    { id: 1, tick: 1000, day: 1, kind: 'bond', ids: ['mei', 'hana'], text: 'Mei and Hana are now close friends.', meta: { tier: 'Close friend', pair: 'hana|mei', names: ['Mei', 'Hana'] } },
+    { id: 2, tick: 980, day: 1, kind: 'event', ids: ['mei', 'tom', 'hana'], zoneId: 'z1', text: 'Tea tasting at Jomyoji Tea Garden (3 attended: Mei, Tom, Hana).', meta: { count: 3 } },
+    { id: 3, tick: 950, day: 1, kind: 'moment', ids: ['tom', 'walt'], zoneId: 'z2', text: 'Tom and Walt talked about the harbor.', meta: { src: 'ai' } },
+    { id: 4, tick: 900, day: 1, kind: 'weather', ids: [], text: 'A sea breeze comes in from Yuigahama Bay.' },
+    { id: 5, tick: 890, day: 1, kind: 'summary', ids: [], text: 'Day 1: sunny · 20 conversations.' },
+  ];
+  const card = Aw.summarize(sampleEntries, 500, 1020);
+  assert.ok(card && card.elapsedLabel === '8 hours passed');
+  assert.ok(card.highlights.length >= 3 && card.highlights.length <= 5);
+  assert.equal(card.closer.length, 1); assert.equal(card.closer[0].names, 'Mei & Hana');
+  console.log(`[12/${STEPS}] Deploy 2: Enoden & JR trains (${dayMoving}/1140 day min, max gap ${maxGap}s), Auto-Director scoring & framing, 400-day Chronicle (${fullDays.map(([d, r]) => `d${d}:${r.length}`).join(', ')}, pruned <= 50), and While-you-were-away card`);
+}
 console.log('ALL CLOUDFLARE-TOWN TESTS PASSED');
