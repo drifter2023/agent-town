@@ -495,18 +495,18 @@ function buildDeck(vpt, kind, ax, ed, dz, dp) {
   vol.box(w - 3, 1, 0, w - 1, 3, thick, leg);
   vol.box(1, l - 3, 0, 3, l - 1, thick, leg);
   vol.box(w - 3, l - 3, 0, w - 1, l - 1, thick, leg);
-  // sloped deck planks
+  // sloped deck planks, with a railing on the open sides only (ed: any of n, e, s, w)
   for (let i = 0; i < (ax === 'y' ? l : w); i++) {
     const t = i / Math.max(1, (ax === 'y' ? l : w) - 1);
     const z = thick + Math.round((dz >= 0 ? t : 1 - t) * rise);
     if (ax === 'y') {
       vol.box(0, i, z - 2, w, i + 1, z + 1, surf);
-      if (!ed || ed.includes('l') || ed === 'both' || ed === '') vol.box(0, i, z + 1, 2, i + 1, z + 5, railC);
-      if (!ed || ed.includes('r') || ed === 'both' || ed === '') vol.box(w - 2, i, z + 1, w, i + 1, z + 5, railC);
+      if (ed.includes('w')) vol.box(0, i, z + 1, 2, i + 1, z + 5, railC);
+      if (ed.includes('e')) vol.box(w - 2, i, z + 1, w, i + 1, z + 5, railC);
     } else {
       vol.box(i, 0, z - 2, i + 1, l, z + 1, surf);
-      if (!ed || ed.includes('l') || ed === 'both' || ed === '') vol.box(i, 0, z + 1, i + 1, 2, z + 5, railC);
-      if (!ed || ed.includes('r') || ed === 'both' || ed === '') vol.box(i, l - 2, z + 1, i + 1, l, z + 5, railC);
+      if (ed.includes('n')) vol.box(i, 0, z + 1, i + 1, 2, z + 5, railC);
+      if (ed.includes('s')) vol.box(i, l - 2, z + 1, i + 1, l, z + 5, railC);
     }
   }
   return vol;
@@ -881,7 +881,7 @@ Kinds.prototype.resolve = function (o, key, renderer) {
     const dp = (o.dp || 4) * HK;
     z0 = Math.min(o.z0 || 0, o.z1 || 0) * HK - dp;
     mid = `deck:${dk || 'wood'}:${ax || 'x'}:${ed || ''}:${Math.round(dz)}:${Math.round(dp)}`;
-    if (!this.specs.has(mid)) this.specs.set(mid, () => buildDeck(V, dk, ax, ed, dz, dp));
+    if (!this.specs.has(mid)) this.specs.set(mid, () => buildDeck(V, dk, ax, ed || '', dz, dp));
     return { cx, cy, z0, phi: 0, mid, rad: V * 0.75, top: dp + Math.abs(dz) + 8, shadow: null };
   }
 

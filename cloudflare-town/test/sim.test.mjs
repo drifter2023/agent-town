@@ -161,7 +161,7 @@ console.log(`[7/${STEPS}] Clock: ${Math.round((nightMs - t0) / 1000)} real secon
 // 8. The page: view controls only, and a tooltip for everything on the Kamakura map
 const pub = f => fs.readFileSync(new URL('../public/' + f, import.meta.url), 'utf8'), page = pub('index.html'), app = pub('app.js');
 const controls = [...page.matchAll(/<(button|input|select|textarea|form)\b([^>]*)>/g)].map(m => [m[1], (m[2].match(/id="([^"]+)"/) || m[2].match(/data-style="([^"]+)"/) || [])[1]]);
-const allowed = ['freeCam', 'tabTown', 'tabWho', 'more', 'chaseStop', 'openRoster', 'openBook', 'zoomOut', 'zoomIn', 'zoomFit', 'labelsBtn', 'gridBtn', 'rotLeft', 'rotRight', 'pitchBtn', 'resetYaw', 'stack', 'cartoon', 'clean', 'pixel', 'hidePanels'];
+const allowed = ['freeCam', 'tabTown', 'tabWho', 'more', 'chaseStop', 'openRoster', 'openBook', 'zoomOut', 'zoomIn', 'zoomFit', 'labelsBtn', 'gridBtn', 'rotLeft', 'rotRight', 'pitchBtn', 'resetYaw', 'catBtn', 'catJump', 'catLeave', 'stack', 'cartoon', 'clean', 'pixel', 'hidePanels'];
 assert.deepEqual(controls.map(c => c[1]).sort(), allowed.sort());
 assert.ok(controls.every(c => c[0] === 'button'));
 assert.ok(!/method:\s*['"](POST|PUT|PATCH|DELETE)/i.test(app) && !/whisper|wish|\/tick|\/talk/i.test(app + page));

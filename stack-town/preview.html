@@ -77,6 +77,7 @@
         <button type="button" id="rotRight" class="sq" title="Turn right (E)" aria-label="Turn right">&#10227;</button>
         <button type="button" id="pitchBtn" aria-pressed="false" title="Toggle camera tilt (P)">2:1</button>
         <button type="button" id="resetYaw" title="Reset angle (R)">Town</button>
+        <button type="button" id="catBtn" title="Walk through the town in first person (C)">Play as a cat</button>
       </div>
       <div class="set" role="group" aria-label="Drawing style">
         <button type="button" data-style="stack" aria-pressed="true">3D</button>
@@ -92,6 +93,19 @@
 </div>
 
 <div class="tip" id="tip" role="tooltip" hidden></div>
+
+<div class="cat-hud" id="catHud" hidden>
+  <p class="cat-place" id="catPlace" role="status"></p>
+  <i class="cat-dot"></i>
+  <p class="cat-look" id="catLook"></p>
+  <div class="cat-stick" id="catStick"><i></i></div>
+  <button type="button" class="cat-jump" id="catJump">Jump</button>
+  <div class="sheet cat-help">
+    <p class="cat-keys"><b>Click the view to look around</b>WASD or arrows to walk, Shift to run, Space to jump. Esc frees the mouse, and once more leaves.</p>
+    <p class="cat-touch">Left thumb walks, right thumb looks.</p>
+    <button type="button" id="catLeave">Stop being a cat</button>
+  </div>
+</div>
 
 <div class="loading" id="loading">Opening the town…</div>
 <script src="./preview-data.js"></script>

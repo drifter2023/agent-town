@@ -9,6 +9,7 @@ You are an observer. You can look at the present and read the past, and nothing 
 - **Time has one pace: 1 town minute = 1 real second**, so a town day lasts 24 real minutes. It cannot be paused, sped up, slowed down or skipped, not even at night.
 - **Follow anyone.** The residents panel shows what each one is doing and where. Click one and the camera goes along; click another to switch, or press Esc (or drag the map) to look around freely.
 - **Read the past.** Town history for everyone, and for each resident what they did, said, heard and wrote in their diary.
+- **Play as a cat.** In the Kamakura edition's 3D look, press C (or "Play as a cat") to walk, run and jump through the town in first person. The cat exists only in your own browser: the residents do not notice it and the town stays as it is.
 - **Point at anything.** Every building and object says what it is, where it stands and what is going on there right now: open or closed, who is inside, who is using it.
 
 The pages are self-contained HTML files: open them in a browser, no build step needed. The Cloudflare edition is the exception, as its town lives on a server.
@@ -39,7 +40,7 @@ The pages are self-contained HTML files: open them in a browser, no build step n
 
 ## Key design decisions
 
-- Observer only. There is no player, no owner and no command of any kind; the page has view controls and nothing else, and the server accepts only reads.
+- Observer only. There is no player in the town's simulation, no owner and no command of any kind (the first-person cat is a camera on legs, kept in the viewer's page); the page has view controls and nothing else, and the server accepts only reads.
 - 1 town minute = 1 real second, as a constant in the code and tied to the wall clock, so slow frames, background tabs and late alarms do not change the pace.
 - After a break (a closed page, a sleeping laptop, an outage) the town goes on from where it was. It never races to catch up.
 - No win condition. People drop in whenever they like.

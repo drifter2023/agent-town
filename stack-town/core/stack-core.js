@@ -590,7 +590,7 @@ Renderer.prototype.pick = function (px, py, slack) {
 };
 
 ST.V = V; ST.HK = HK; ST.PITCHES = PITCHES; ST.LEVELS = LEVELS; ST.SUN = SUN; ST.YAW_STEPS = YAW_STEPS; ST.INK = INK;
-ST.abgr = abgr; ST.shade = shade; ST.mix = mix; ST.pack = pack; ST.rgbOf = rgbOf; ST.hash = hash; ST.Lru = Lru;
+ST.abgr = abgr; ST.shade = shade; ST.shadeDark = shadeDark; ST.mix = mix; ST.pack = pack; ST.rgbOf = rgbOf; ST.hash = hash; ST.Lru = Lru;
 ST.bakeSprite = bakeSprite; ST.Ground = Ground; ST.MAT = MAT;
 if (typeof module !== 'undefined' && module.exports) module.exports = ST;
 })(typeof self !== 'undefined' ? self : globalThis);

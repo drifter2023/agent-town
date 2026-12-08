@@ -147,30 +147,28 @@ ModelBank.prototype.decodeReal = function (mid, frame) {
   if (vol) return vol;
   const rle = Array.isArray(m.rle) ? m.rle[f] : m.rle;
   const col = decodeRle(rle, m.pal, m.w * m.l * m.n);
-  vol = computeNormals({ w: m.w, l: m.l, n: m.n, vpt: m.vpt || V, col });
+  vol = { w: m.w, l: m.l, n: m.n, vpt: m.vpt || V, col }; // lightVolume adds the normals when they are needed
   this.stats.realHits++;
   return this.raw.set(key, vol, col.byteLength * 4);
+};
+
+/** The unlit voxels of a model: a carved one if there is one, else the procedural stand-in. */
+ModelBank.prototype.volume = function (mid, frame, kinds) {
+  if (this.packed[mid]) return this.decodeReal(mid, frame);
+  const rkey = 'p:' + mid + ':' + (frame || 0);
+  let vol = this.raw.get(rkey);
+  if (!vol && kinds && kinds.build) {
+    vol = kinds.build(mid, frame || 0, this);
+    if (vol) { this.stats.fallbackHits++; this.raw.set(rkey, vol, vol.col.byteLength * 4); }
+  }
+  return vol || null;
 };
 
 ModelBank.prototype.lit = function (mid, pq, frame, kinds) {
   const key = mid + '|' + pq + '|' + (frame || 0);
   let lv = this.litCache.get(key);
   if (lv) return lv;
-  let vol = null;
-  if (this.packed[mid]) {
-    vol = this.decodeReal(mid, frame);
-  } else {
-    const rkey = 'p:' + mid + ':' + (frame || 0);
-    vol = this.raw.get(rkey);
-    if (!vol && kinds && kinds.build) {
-      vol = kinds.build(mid, frame || 0, this);
-      if (vol) {
-        computeNormals(vol);
-        this.stats.fallbackHits++;
-        this.raw.set(rkey, vol, vol.col.byteLength * 4);
-      }
-    }
-  }
+  const vol = this.volume(mid, frame, kinds);
   if (!vol) return null;
   lv = lightVolume(vol, pq * Math.PI / 8);
   return this.litCache.set(key, lv, lv.lit.byteLength + 64);

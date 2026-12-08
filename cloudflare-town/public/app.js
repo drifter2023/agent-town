@@ -1,5 +1,5 @@
 // Agent Town live viewer: draws the town that runs in the Durable Object and lets people look around in it.
-// The page only listens. It opens one WebSocket, sends nothing over it but pings, and moves nothing but its own camera.
+// The page only listens. It opens one WebSocket, sends nothing over it but pings, and moves nothing but its own camera (which can also walk around as a cat).
 (async () => {
 'use strict';
 
@@ -313,6 +313,11 @@ function drawLabels(projFn) {
   }
 }
 function wrap(s, n) { const out = []; let line = ''; for (const w of s.split(' ')) { if (line && (line + ' ' + w).length > n) { out.push(line); line = w; } else line = line ? line + ' ' + w : w; } if (line) out.push(line); return out.slice(0, 3); }
+function bubble(s, x, y) { // what someone says, above the name pill at (x, y)
+  const lines = wrap(s, 28); ctx.font = `500 12px ${FB}`; let bw = 0; for (const l of lines) bw = Math.max(bw, ctx.measureText(l).width); bw += 16;
+  const bh = lines.length * 15 + 9, bx = clamp(x - bw / 2, 4, Math.max(4, vw - bw - 4)), by = y - 14 - bh; ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.strokeStyle = '#3B2F45'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = '#2C2338'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; lines.forEach((l, i) => ctx.fillText(l, bx + 8, by + 12 + i * 15));
+}
 function drawResidents() {
   const fid = UI.following, list = town.residents.map(r => ({ r, v: seen.get(r.id) })).sort((a, b) => a.v.x + a.v.y - b.v.x - b.v.y), tags = [];
   for (const { r, v } of list) {
@@ -331,9 +336,7 @@ function drawResidents() {
       const me = r.id === fid; if (cam.z < 0.28 && !me) continue;
       pill(inn ? `${r.name} is inside: ${low(r.activity)}` : r.name, p[0], y, me ? '#F2C14E' : 'rgba(255,255,255,.94)', '#2C2338', me ? 12 : 10.5, me);
       if (!r.bubble || inn || cam.z < 0.35) continue;
-      const lines = wrap(r.bubble.text, 28); ctx.font = `500 12px ${FB}`; let bw = 0; for (const l of lines) bw = Math.max(bw, ctx.measureText(l).width); bw += 16;
-      const bh = lines.length * 15 + 9, bx = clamp(p[0] - bw / 2, 4, Math.max(4, vw - bw - 4)), by = y - 14 - bh; ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.strokeStyle = '#3B2F45'; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = '#2C2338'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; lines.forEach((l, i) => ctx.fillText(l, bx + 8, by + 12 + i * 15));
+      bubble(r.bubble.text, p[0], y);
     }
   };
 }
@@ -416,9 +419,7 @@ function draw3D(now) {
     const me = r.id === fid; if (cam.z < 0.28 && !me) continue;
     pill(inn ? `${r.name} is inside: ${low(r.activity)}` : r.name, p[0], y, me ? '#F2C14E' : 'rgba(255,255,255,.94)', '#2C2338', me ? 12 : 10.5, me);
     if (!r.bubble || inn || cam.z < 0.35) continue;
-    const lines = wrap(r.bubble.text, 28); ctx.font = `500 12px ${FB}`; let bw = 0; for (const l of lines) bw = Math.max(bw, ctx.measureText(l).width); bw += 16;
-    const bh = lines.length * 15 + 9, bx = clamp(p[0] - bw / 2, 4, Math.max(4, vw - bw - 4)), by = y - 14 - bh; ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.strokeStyle = '#3B2F45'; ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.fillStyle = '#2C2338'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; lines.forEach((l, i) => ctx.fillText(l, bx + 8, by + 12 + i * 15));
+    bubble(r.bubble.text, p[0], y);
   }
 
   // Minimap with rotated 3D viewport quad
@@ -501,6 +502,77 @@ function draw(now) {
   const r = [(wxAt(edge.l) - WX0) / WW * mw, (wyAt(edge.t) - WY0) / WH * mh, (vw - edge.l - edge.r) / cam.z / WW * mw, (vh - edge.t - edge.b) / cam.z / WH * mh];
   mctx.lineWidth = 3.5 * dpr; mctx.strokeStyle = '#3B2F45'; mctx.strokeRect(...r); mctx.lineWidth = 1.5 * dpr; mctx.strokeStyle = '#FFFFFF'; mctx.strokeRect(...r);
   for (const p of town.residents.slice().sort((a, b) => (a.id === fid) - (b.id === fid))) { const v = seen.get(p.id), w = iso(v.x + 0.5, v.y + 0.5), me = p.id === fid; mctx.beginPath(); mctx.arc((w[0] - WX0) / WW * mw, (w[1] - WY0) / WH * mh, (me ? 5.5 : 3.6) * dpr, 0, Math.PI * 2); mctx.fillStyle = me ? '#F2C14E' : p.color; mctx.fill(); mctx.lineWidth = 1.4 * dpr; mctx.strokeStyle = '#2C2338'; mctx.stroke(); }
+}
+
+// ---------- first person: the viewer walks around as a cat ----------
+// The cat is only a camera with paws. It lives in this page, nothing about it is sent, and the residents do not notice it.
+const cat = { on: false, view: null, keys: new Set(), drag: new Map(), stick: null, jump: false, last: 0, seenAt: 0, place: '', placeAt: 0, splash: 0, sees: new Map(), freedAt: 0, lockedAt: 0 };
+const catLocked = () => document.pointerLockElement === cv;
+function catSay(s, now) { const p = $('catPlace'); p.textContent = s; p.classList.add('show'); cat.placeAt = now; }
+function enterCat() {
+  if (cat.on || !is3D()) return;
+  if (!cat.view) { try { cat.view = new window.StackTown.CatView(stackView.renderer); } catch (e) { console.error(e); const b = $('catBtn'); b.disabled = true; b.textContent = 'No cat: WebGL2 is off'; return; } }
+  UI.release(); cam.anim = null; stackView.rotAnim = null;
+  const b = cat.view.body, yaw = stackView.cam.yaw; b.place(stackView.cam.cx, stackView.cam.cy); b.heading = Math.atan2(-Math.cos(yaw), -Math.sin(yaw)); b.pitch = 0.04;
+  cat.on = true; cat.keys.clear(); cat.drag.clear(); cat.stick = null; cat.jump = false; cat.last = performance.now(); cat.place = ''; cat.splash = b.splash; cat.warm = true;
+  document.body.classList.add('as-cat'); $('catHud').hidden = false; $('catHud').classList.toggle('touch', matchMedia('(pointer: coarse)').matches); $('tip').hidden = true;
+  UI.layout(); cv.focus({ preventScroll: true }); lockCat();
+}
+function leaveCat() {
+  if (!cat.on) return;
+  cat.on = false; cat.keys.clear(); if (catLocked()) document.exitPointerLock();
+  document.body.classList.remove('as-cat', 'locked'); $('catHud').hidden = true;
+  UI.layout(); stackView.setCenter(cat.view.body.x / window.StackTown.V, cat.view.body.y / window.StackTown.V); sync2DFrom3D(); $('catBtn').focus({ preventScroll: true });
+}
+function lockCat() { // a browser may say no (or have no such thing): then dragging turns the head
+  if (!cv.requestPointerLock || $('catHud').classList.contains('touch')) return;
+  try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch { /* drag instead */ }
+}
+function catInput() {
+  const k = c => cat.keys.has(c), s = cat.stick, on = (a, b) => (k(a) || k(b) ? 1 : 0);
+  const i = { fwd: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), side: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), run: k('ShiftLeft') || k('ShiftRight'), jump: k('Space') || cat.jump };
+  if (s) { const r = Math.hypot(s.dx, s.dy); i.side = clamp(s.dx / 44, -1, 1); i.fwd = clamp(-s.dy / 44, -1, 1); i.run = r > 62; }
+  return i;
+}
+function drawCat(now) {
+  const V = window.StackTown.V, view = cat.view, b = view.body, dt = clamp((now - cat.last) / 1000, 0, 0.1); cat.last = now;
+  b.update(dt, catInput()); const tx = b.x / V, ty = b.y / V;
+  const dyn = stackView.buildDyn(town.residents, seen, hidden, now), hour = ((town.tick + Math.min(1, (now - tickAt) / msPerMin)) % 1440) / 60;
+  const done = view.draw(Math.round(vw), Math.round(vh), dyn, { hour, now, calm: reduce, budget: cat.warm ? 350 : 5 }); cat.warm = false;
+  if (!done) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(view.cv, 0, 0, cv.width, cv.height);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // names and speech of the residents in sight; landmarks stay marked from further away, clear of the text at the crosshair
+  const look = now - cat.seenAt > 160; if (look) cat.seenAt = now;
+  if (opt.labels) for (const z of W.zones) {
+    if (!z.mark || !z.label) continue; const x = z.X + z.W / 2, y = z.Y + z.H / 2, d = Math.hypot(x - tx, y - ty); if (d < 14 || d > 95) continue;
+    const p = view.project(x * V, y * V, stackView.groundZ(x, y) + 70, vw, vh); if (p && p[0] > -60 && p[0] < vw + 60 && !(Math.abs(p[0] - vw / 2) < 190 && Math.abs(p[1] - vh / 2 - 20) < 50)) { ctx.globalAlpha = 0.8; pill(z.label, p[0], p[1], 'rgba(44,35,56,.84)', '#FFFFFF', 11, true); ctx.globalAlpha = 1; }
+  }
+  let aim = null, aimD = 1e9; const people = [];
+  for (const r of dyn) {
+    const d = Math.hypot(r.x - tx, r.y - ty); if (d > 26) continue;
+    const p = view.project(r.x * V, r.y * V, r.z + 26, vw, vh); if (!p) continue;
+    if (look) cat.sees.set(r.id, view.canSee(r.x * V, r.y * V, r.z + 18)); if (!cat.sees.get(r.id)) continue;
+    people.push([r.r, p]);
+    const mid = view.project(r.x * V, r.y * V, r.z + 11, vw, vh); if (mid && mid[2] < aimD && Math.abs(mid[0] - vw / 2) < 7 * view.lens[1] * vh / 2 / mid[2] && Math.abs(mid[1] - vh / 2) < 12 * view.lens[1] * vh / 2 / mid[2]) { aim = r.r; aimD = mid[2]; }
+  }
+  for (const [r, p] of people.sort((a, b) => b[1][2] - a[1][2])) { pill(r.name, p[0], p[1], 'rgba(255,255,255,.94)', '#2C2338', 12, false); if (r.bubble && p[2] < 18 * V) bubble(r.bubble.text, p[0], p[1]); }
+
+  if (look) {
+    const i = W.info(Math.floor(tx), Math.floor(ty)), at = i && i.type !== 'Road and rail' && areaAt(tx, ty); if (at && at !== cat.place) { cat.place = at; catSay(at, now); } // streets lie between all places: not news
+    if (b.splash !== cat.splash) { cat.splash = b.splash; catSay('Cats do not swim. Back to dry land.', now); }
+    if (now - cat.placeAt > 3500) $('catPlace').classList.remove('show');
+    const h = view.lookingAt(Math.min(9 * V, aimD)), el = $('catLook'); let a = '', c = '';
+    if (h) { const m = TownLens.describe(h.inst.o, lens()); if (!/^k:(deck|fence|tree)/.test(h.inst.key)) { a = m.name; c = m.status; } } else if (aim) { a = aim.name; c = aim.activity; }
+    if (el.dataset.s !== a + '|' + c) { el.dataset.s = a + '|' + c; el.textContent = a; if (c) { const s = document.createElement('small'); s.textContent = c; el.append(s); } }
+  }
+
+  const mw = mini.width, mh = mini.height, dot = (x, y) => { const w = iso(x, y); return [(w[0] - WX0) / WW * mw, (w[1] - WY0) / WH * mh]; };
+  mctx.setTransform(1, 0, 0, 1, 0, 0); mctx.imageSmoothingEnabled = false; mctx.fillStyle = '#BFD9E6'; mctx.fillRect(0, 0, mw, mh); mctx.drawImage(base, 0, 0, mw, mh);
+  for (const r of town.residents) { const v = seen.get(r.id), q = dot(v.x + 0.5, v.y + 0.5); mctx.beginPath(); mctx.arc(q[0], q[1], 3 * dpr, 0, Math.PI * 2); mctx.fillStyle = r.color; mctx.fill(); mctx.lineWidth = 1.2 * dpr; mctx.strokeStyle = '#2C2338'; mctx.stroke(); }
+  const q = dot(tx, ty), c = Math.cos(b.heading), s = Math.sin(b.heading); // an arrow that points where the cat looks
+  mctx.setTransform(1, 0, 0, 1, q[0], q[1]); mctx.rotate(Math.atan2((c + s) * 0.5, c - s)); mctx.beginPath(); mctx.moveTo(9 * dpr, 0); mctx.lineTo(-6 * dpr, 5.5 * dpr); mctx.lineTo(-3 * dpr, 0); mctx.lineTo(-6 * dpr, -5.5 * dpr); mctx.closePath(); mctx.fillStyle = '#F2C14E'; mctx.fill(); mctx.lineWidth = 1.6 * dpr; mctx.strokeStyle = '#2C2338'; mctx.stroke();
 }
 
 // ---------- what the observer interface reads ----------
@@ -598,6 +670,38 @@ function setStyle(s) {
   else if (s !== 'stack' && was3D) sync2DFrom3D();
   clearTiles(); baseFlat(); UI.refresh();
 }
+function bindCat() { // while the viewer is a cat, keys and pointer go to the cat and nowhere else
+  $('catBtn').addEventListener('click', enterCat); $('catLeave').addEventListener('click', leaveCat);
+  const GAME = /^(Key[WASD]|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Space)$/, isBtn = e => e.target && e.target.closest && e.target.closest('button');
+  window.addEventListener('keydown', e => {
+    if (!cat.on) return;
+    if (e.code === 'Escape') { e.stopImmediatePropagation(); if (!catLocked() && performance.now() - cat.freedAt > 250) leaveCat(); return; }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (isBtn(e) && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Tab')) return;
+    e.stopImmediatePropagation(); if (GAME.test(e.code)) { cat.keys.add(e.code); e.preventDefault(); }
+  }, true);
+  window.addEventListener('keyup', e => { if (cat.on) cat.keys.delete(e.code); }, true);
+  const drop = () => { cat.keys.clear(); cat.drag.clear(); cat.stick = null; cat.jump = false; knob(); };
+  window.addEventListener('blur', drop); document.addEventListener('visibilitychange', drop);
+  document.addEventListener('pointerlockchange', () => { if (catLocked()) { cat.lockedAt = performance.now(); cat.drag.clear(); } else cat.freedAt = performance.now(); document.body.classList.toggle('locked', cat.on && catLocked()); });
+  const turn = (dx, dy, k) => cat.view.body.look(dx * k, -dy * k), knob = () => { const s = cat.stick, r = s ? Math.max(1, Math.hypot(s.dx, s.dy) / 44) : 1; $('catStick').firstElementChild.style.transform = s ? `translate(${s.dx / r}px,${s.dy / r}px)` : ''; };
+  cv.addEventListener('pointerdown', e => {
+    if (!cat.on) return; e.stopImmediatePropagation(); e.preventDefault(); cv.focus({ preventScroll: true });
+    if (catLocked()) return;
+    if (e.pointerType === 'mouse') lockCat(); else $('catHud').classList.add('touch');
+    try { cv.setPointerCapture(e.pointerId); } catch { /* synthetic event */ }
+    if (e.pointerType !== 'mouse' && e.clientX < vw * 0.42 && !cat.stick) cat.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }; else cat.drag.set(e.pointerId, [e.clientX, e.clientY]);
+  }, true);
+  cv.addEventListener('pointermove', e => {
+    if (!cat.on) return; e.stopImmediatePropagation();
+    if (catLocked()) { if (performance.now() - cat.lockedAt > 100 && Math.hypot(e.movementX, e.movementY) < 400) turn(e.movementX, e.movementY, 0.0024); return; } // some browsers report one huge jump as the mouse is caught
+    if (cat.stick && cat.stick.id === e.pointerId) { cat.stick.dx = e.clientX - cat.stick.x; cat.stick.dy = e.clientY - cat.stick.y; knob(); return; }
+    const p = cat.drag.get(e.pointerId); if (p) { turn(e.clientX - p[0], e.clientY - p[1], 0.005); cat.drag.set(e.pointerId, [e.clientX, e.clientY]); }
+  }, true);
+  for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { if (!cat.on) return; e.stopImmediatePropagation(); cat.drag.delete(e.pointerId); if (cat.stick && cat.stick.id === e.pointerId) { cat.stick = null; knob(); } }, true);
+  cv.addEventListener('wheel', e => { if (cat.on) { e.preventDefault(); e.stopImmediatePropagation(); } }, { capture: true, passive: false });
+  const j = $('catJump'); j.addEventListener('pointerdown', e => { e.preventDefault(); cat.jump = true; }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) j.addEventListener(n, () => { cat.jump = false; });
+}
 for (const b of document.querySelectorAll('[data-style]')) b.addEventListener('click', () => setStyle(b.dataset.style));
 if (stackView) {
   const stepAng = Math.PI / 12; // 15 deg per click
@@ -609,6 +713,7 @@ if (stackView) {
   syncPitch();
   // Middle-click (wheel pressed), right-click drag, or Shift+drag orbits smoothly in 3D mode
   let orbit = null;
+  bindCat();
   cv.addEventListener('contextmenu', e => { if (is3D()) e.preventDefault(); });
   cv.addEventListener('mousedown', e => { if (is3D() && e.button === 1) e.preventDefault(); });
   cv.addEventListener('auxclick', e => { if (is3D() && e.button === 1) e.preventDefault(); });
@@ -643,6 +748,7 @@ if (stackView) {
     else if (e.key === 'e' || e.key === 'E') { stackView.rotateBy(-stepAng, !reduce); e.preventDefault(); }
     else if (e.key === 'p' || e.key === 'P') { stackView.togglePitch(); syncPitch(); e.preventDefault(); }
     else if (e.key === 'r' || e.key === 'R') { stackView.resetYaw(!reduce); e.preventDefault(); }
+    else if (e.key === 'c' || e.key === 'C') { enterCat(); e.preventDefault(); }
   });
 }
 for (const k of ['labels', 'grid']) {
@@ -654,7 +760,9 @@ UI.layout(); if (is3D()) sync3DFrom2D(); setStyle(opt.style); $('loading').remov
 function frame() {
   requestAnimationFrame(frame); const now = performance.now();
   const sec = clockSec(); if (sec !== lastClockSec) { lastClockSec = sec; UI.renderClock(); }
-  moveResidents(now); moveCam(now); draw(now);
+  moveResidents(now);
+  if (cat.on) { drawCat(now); if (basePieces.length && performance.now() - now < 8) basePiece(); return; }
+  moveCam(now); draw(now);
   const viewSig = is3D() ? (stackView.cam.cx.toFixed(1) + stackView.cam.cy.toFixed(1) + stackView.cam.yaw.toFixed(2) + cam.z.toFixed(3)) : (cam.x.toFixed(1) + cam.y.toFixed(1) + cam.z.toFixed(3));
   UI.hoverTick(now, viewSig); UI.zoomText(Math.round(cam.z * 100) + '%');
   const busy = now - moving < 120, budget = busy ? 7 : 14;
