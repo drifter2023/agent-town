@@ -1,9 +1,10 @@
 import type { Env, JournalEntry, TickDiff, TownPlan } from './types.ts';
 import { DEFAULT_PLAN } from './default-plan.ts';
 import { TownGrid } from './map-grid.ts';
-import { REAL_MS_PER_GAME_MINUTE, buildSnapshot, createInitialState, diariesOf, eventShown, formatTime, reviveState, stepSimulation, viewResidents, type SimState } from './sim.ts';
+import { REAL_MS_PER_GAME_MINUTE, STATE_VERSION, buildSnapshot, createInitialState, diariesOf, eventShown, formatTime, reviveState, stepSimulation, viewResidents, type SimState } from './sim.ts';
 import { seedOf, weatherAt } from './life.ts';
-import { AI_DAILY_CALLS, DEFAULT_MODEL, aiRunner, applyAnswer, buildAsk, callModel, freshBudget, mayCall, nextJob, noteFailure, readAnswer, type AiRun } from './llm.ts';
+import { defaultTown, townsOf } from './towns.ts';
+import { AI_DAILY_CALLS, DEFAULT_MODEL, aiRunner, applyAnswer, buildAsk, callModel, canAfford, charge, freshBudget, loadBudget, mayCall, nextJob, noteFailure, readAnswer, settle, type AiRun } from './llm.ts';
 
 const IDLE_ALARM_MS = 60_000; // nobody is watching: work through the same minutes in batches, at the same wall-clock pace
 const MAX_GAP_TICKS = 600; // a town that could not run for longer than this (an outage) goes on from where it was instead of racing ahead
@@ -31,6 +32,7 @@ export function planId(plan: TownPlan): string {
  * - Time is tied to the wall clock by an anchor (real ms -> tick). 1 game minute = 1 real second, whatever the alarms do.
  * - While somebody watches, the AI mind may be asked for words now and then (llm.ts). Nothing here ever waits for it.
  * - With viewers connected, an alarm fires on every second and pushes a TickDiff over Hibernatable WebSockets.
+ * - An object whose name is not on the list of towns (towns.ts) is left over from the time when any name made a town. It deletes itself.
  */
 export class TownDurableObject {
   private readonly ctx: DurableObjectState;
@@ -46,11 +48,32 @@ export class TownDurableObject {
   private sentDiaries = -1;
   private readonly env: Env;
   private readonly ai: AiRun | null;
+  private stray: boolean | null = null; // asked once per start: neither the list nor the id changes while it runs
+  private readonly written = new Map<string, string>(); // what `map`, `anchor` and `slug` hold in SQLite, so they are written only when they change
 
   constructor(ctx: DurableObjectState, env: Env) {
     this.ctx = ctx;
     this.env = env;
     this.ai = aiRunner(env);
+  }
+
+  /**
+   * True if this object is no town at all. It is told by its id, because objects made by earlier versions never saved their name.
+   * Deleting cannot be undone, so every doubt counts for the town: without a binding or an id to compare nothing is a stray, and
+   * the town of the bundled map is never one, even if DEFAULT_TOWN is mistyped one day.
+   */
+  private isStray(): boolean {
+    const { env, ctx } = this;
+    return this.stray ??= !!env.TOWN?.idFromName && !!ctx.id && ![...townsOf(env), DEFAULT_PLAN.slug].some(name => env.TOWN.idFromName(name).equals(ctx.id));
+  }
+
+  /** Removes the alarm, everything that was saved and every viewer. With nothing stored, the object no longer exists for Cloudflare. */
+  private async dissolve(): Promise<void> {
+    for (const ws of this.ctx.getWebSockets()) try { ws.close(1008, 'There is no such town.'); } catch { /* already gone */ }
+    this.sim = null; this.written.clear();
+    await this.ctx.storage.deleteAlarm(); // deleteAll() leaves the alarm alone before compatibility date 2026-02-24
+    await this.ctx.storage.deleteAll();
+    console.warn('Removed a stray town', this.ctx.id.toString());
   }
 
   private ensureReady(): void {
@@ -62,8 +85,9 @@ export class TownDurableObject {
       );
     `);
     const getKv = <T>(key: string): T | null => {
-      const rows = [...this.ctx.storage.sql.exec('SELECT v FROM town_kv WHERE k = ?', key)];
-      return rows.length ? (JSON.parse(String(rows[0].v)) as T) : null;
+      const rows = [...this.ctx.storage.sql.exec('SELECT v FROM town_kv WHERE k = ?', key)], text = rows.length ? String(rows[0].v) : null;
+      if (text != null && key !== 'sim' && key !== 'plan') this.written.set(key, text);
+      return text != null ? (JSON.parse(text) as T) : null;
     };
 
     // Earlier versions stored a copy of the plan. Only a town with a map of its own still needs it.
@@ -73,24 +97,25 @@ export class TownDurableObject {
     // A town saved on another map cannot go on here: its residents would stand in walls and the lake. It starts again at day 1.
     this.mapId = planId(this.plan);
     const savedOn = getKv<string>('map') ?? (savedPlan ? planId(savedPlan) : this.mapId);
-    const saved = savedOn === this.mapId ? reviveState(getKv('sim'), this.plan, this.grid) : null;
-    const sim = saved ?? createInitialState(this.plan, this.grid);
-    this.anchor = (saved && getKv<{ ms: number; tick: number }>('anchor')) || { ms: Date.now(), tick: sim.tick };
+    const raw = savedOn === this.mapId ? getKv<SimState>('sim') : null, saved = reviveState(raw, this.plan, this.grid);
+    const sim = saved ?? createInitialState(this.plan, this.grid), anchor = saved && getKv<{ ms: number; tick: number }>('anchor');
+    this.anchor = anchor || { ms: Date.now(), tick: sim.tick };
     this.sim = sim;
     this.sentDiaries = sim.diaryRev;
-    this.budget = { ...freshBudget(), ...getKv<Partial<typeof this.budget>>('ai') };
+    this.budget = loadBudget(getKv('ai'));
     this.slug ||= getKv<string>('slug') ?? '';
-    this.save();
+    this.savedTick = sim.tick;
+    if (!anchor || raw?.v !== STATE_VERSION || !this.written.has('map')) this.save(); // otherwise it is all there already
   }
 
   private putKv(key: string, val: unknown): void {
-    this.ctx.storage.sql.exec(
-      'INSERT INTO town_kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v',
-      key,
-      JSON.stringify(val)
-    );
+    const text = JSON.stringify(val);
+    if (this.written.get(key) === text) return;
+    this.ctx.storage.sql.exec('INSERT INTO town_kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', key, text);
+    if (key !== 'sim') this.written.set(key, text);
   }
 
+  /** One row every time, and the other two only on the rare occasion that they have changed. */
   private save(): void {
     this.putKv('sim', this.sim);
     this.putKv('anchor', this.anchor);
@@ -136,7 +161,7 @@ export class TownDurableObject {
       timeStr,
       weather: weatherAt(sim.tick, seedOf(this.plan!.slug)),
       event: eventShown(sim.tick, this.plan!),
-      residents: viewResidents(sim, this.plan!).map(r => ({ ...r, trail: trails.get(r.id)!.slice(-MAX_TRAIL) })),
+      residents: viewResidents(sim, this.plan!, this.grid!).map(r => ({ ...r, trail: trails.get(r.id)!.slice(-MAX_TRAIL) })),
       newJournal,
       ...(sim.diaryRev !== this.sentDiaries ? { diaries: diariesOf(sim) } : {}),
     };
@@ -151,17 +176,18 @@ export class TownDurableObject {
    */
   private think(): void {
     if (!this.ai || this.thinking || !this.ctx.getWebSockets().length) return;
-    if (this.slug !== (this.env.DEFAULT_TOWN || 'kamakura')) return; // anybody can open /api/town/<anything>: only the real town may spend
+    if (this.slug !== defaultTown(this.env)) return; // a second town on the list lives by routine: only the real one may spend
     const now = Date.now(), b = this.budget, cap = Number(this.env.AI_DAILY_CALLS ?? AI_DAILY_CALLS);
     if (!mayCall(b, now, Number.isFinite(cap) ? cap : AI_DAILY_CALLS)) return;
-    const sim = this.sim!, plan = this.plan!, job = nextJob(sim, now - b.lastAt), ask = job && buildAsk(job, sim, plan);
-    if (!job || !ask) return;
-    this.thinking = true; b.calls++; b.lastAt = now;
-    this.putKv('ai', b); // counted before it is made, so a restart can never lose count
+    const sim = this.sim!, plan = this.plan!, job = nextJob(sim, plan, now - b.lastAt), ask = job && buildAsk(job, sim, plan);
+    if (!job || !ask || !canAfford(b, job, ask, now)) return;
+    this.thinking = true; const paid = charge(b, ask, now);
+    this.putKv('ai', b); // counted before it is made, at the most it can cost, so a restart can never lose count
     void callModel(this.ai, this.env.AI_MODEL || DEFAULT_MODEL, ask)
       .then(out => {
+        settle(b, paid, out);
         if (this.sim !== sim) return;
-        if (applyAnswer(job, readAnswer(out), sim, plan, ask.zones)) { b.fails = 0; this.save(); } else if (job.kind !== 'talk') noteFailure(b, 'invalid answer', Date.now());
+        if (applyAnswer(job, readAnswer(out), sim, plan, ask)) { b.fails = 0; this.save(); } else if (job.kind !== 'talk') noteFailure(b, 'invalid answer', Date.now());
       })
       .catch(e => { noteFailure(b, e, Date.now()); console.warn('AI mind:', String((e as Error)?.message ?? e).slice(0, 200)); })
       .finally(() => { this.thinking = false; this.putKv('ai', b); });
@@ -177,13 +203,14 @@ export class TownDurableObject {
   }
 
   async alarm(): Promise<void> {
+    if (this.isStray()) return this.dissolve();
     this.syncClock();
     await this.schedule();
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     // Viewers have nothing to say to the town. A ping is answered so that a page can tell whether it is still connected.
-    if (message !== '{"type":"ping"}') return;
+    if (message !== '{"type":"ping"}' || this.isStray()) return;
     this.ensureReady();
     ws.send(JSON.stringify({ type: 'pong', tick: this.sim!.tick }));
   }
@@ -193,6 +220,7 @@ export class TownDurableObject {
   }
 
   async fetch(request: Request): Promise<Response> {
+    if (this.isStray()) { await this.dissolve(); return json({ error: 'There is no such town.' }, 404); }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return json({ error: 'This town can only be watched. Use GET.' }, 405, { allow: 'GET, HEAD' });
     }
@@ -208,7 +236,7 @@ export class TownDurableObject {
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
       this.ctx.acceptWebSocket(server);
-      server.send(JSON.stringify({ type: 'snapshot', snapshot: buildSnapshot(this.sim!, this.plan!) }));
+      server.send(JSON.stringify({ type: 'snapshot', snapshot: buildSnapshot(this.sim!, this.plan!, this.grid!) }));
       await this.schedule();
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -216,7 +244,7 @@ export class TownDurableObject {
 
     if (path === '/state' || path === '/') {
       return json({
-        snapshot: buildSnapshot(this.sim!, this.plan!),
+        snapshot: buildSnapshot(this.sim!, this.plan!, this.grid!),
         gridBytes: this.grid!.memoryBytes(),
         connectedClients: this.ctx.getWebSockets().length,
       });

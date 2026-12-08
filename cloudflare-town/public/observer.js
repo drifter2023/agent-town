@@ -9,7 +9,7 @@ const OBSERVER_STR = {
     'ob.residents': 'Residents', 'ob.pick': 'Choose someone to follow', 'ob.free': 'Free camera', 'ob.freeOn': 'You are looking around freely',
     'ob.followRow': 'Follow {name}', 'ob.unfollowRow': 'Stop following {name}', 'ob.following': 'Following {name}', 'ob.stop': 'Stop following', 'ob.again': 'Follow again',
     'ob.history': 'History', 'ob.town': 'Town history', 'ob.bookTabs': 'Whose history to read', 'ob.now': 'Right now', 'ob.mind': 'Thinking', 'ob.before': 'Earlier', 'ob.where': 'Where', 'ob.mood': 'Mood', 'ob.purse': 'Coins', 'ob.friends': 'Friends', 'ob.noFriends': 'None yet', 'ob.brain': 'Brain',
-    'ob.mind.ai': 'AI mind', 'ob.mind.routine': 'Routine', 'ob.mindTitle.ai': 'Recent words and ideas come from a language model running with the town. Nobody can talk to it.', 'ob.mindTitle.routine': 'This resident is following their own routine.', 'ob.said': '{n} lines',
+    'ob.mind.ai': 'AI mind', 'ob.mind.routine': 'Routine', 'ob.mindTitle.ai': 'These words come from a language model that runs with the town. Nobody can talk to it.', 'ob.mindTitle.routine': 'These words come from the resident\'s own routine, not from a language model.', 'ob.said': '{n} lines',
     'ob.f.aria': 'Show only', 'ob.f.all': 'All', 'ob.f.day': 'Daily life', 'ob.f.talk': 'Conversations', 'ob.f.news': 'News',
     'ob.today': 'Today, day {n}', 'ob.day': 'Day {n}', 'ob.diary': 'Diary', 'ob.more': 'Show earlier entries', 'ob.none': 'Nothing here yet. The town is just getting started.',
     'ob.tally': '{work} working, {out} out and about, {home} at home',
@@ -24,7 +24,7 @@ const OBSERVER_STR = {
     'ob.residents': '居民', 'ob.pick': '选一位居民来跟随', 'ob.free': '自由视角', 'ob.freeOn': '正在自由观看',
     'ob.followRow': '跟随{name}', 'ob.unfollowRow': '停止跟随{name}', 'ob.following': '正在跟随{name}', 'ob.stop': '停止跟随', 'ob.again': '重新跟随',
     'ob.history': '往事', 'ob.town': '小镇往事', 'ob.bookTabs': '查看谁的往事', 'ob.now': '此刻', 'ob.mind': '心里想着', 'ob.before': '之前', 'ob.where': '地点', 'ob.mood': '心情', 'ob.purse': '金币', 'ob.friends': '朋友', 'ob.noFriends': '还没有', 'ob.brain': '大脑',
-    'ob.mind.ai': 'AI思维', 'ob.mind.routine': '日常', 'ob.mindTitle.ai': '最近的话语和想法来自与小镇一起运行的语言模型。没有人能与它对话。', 'ob.mindTitle.routine': '这位居民正按自己的日常生活。', 'ob.said': '{n}句',
+    'ob.mind.ai': 'AI思维', 'ob.mind.routine': '日常', 'ob.mindTitle.ai': '这些话来自与小镇一起运行的语言模型。没有人能与它对话。', 'ob.mindTitle.routine': '这些话来自居民自己的日常，不是语言模型写的。', 'ob.said': '{n}句',
     'ob.f.aria': '只显示', 'ob.f.all': '全部', 'ob.f.day': '日常', 'ob.f.talk': '交谈', 'ob.f.news': '新鲜事',
     'ob.today': '今天，第{n}天', 'ob.day': '第{n}天', 'ob.diary': '日记', 'ob.more': '显示更早的记录', 'ob.none': '还没有记录，小镇才刚刚开始。',
     'ob.tally': '{work}人在工作，{out}人在外面，{home}人在家',
@@ -616,9 +616,9 @@ return { CAT, STR, keyOf, entry, isBuilding, describe, pick, footprint, distTo, 
 //   t(key, vars), canvas, mini,
 //   clock()      -> { text, minute, day, sky?: { kind, label, note }, event? }   sky and event are lines of the time plate, left out if absent
 //   roster()     -> [{ id, name, role, color, state, act, place }]      state: asleep | home | work | walk | talk | out
-//   detail(id)   -> { name, sub, act, mind, needs: [{ label, v }], facts: [[label, value]], mood?, source?: 'ai' | 'routine', friends?: [{ name, tier, v, color }] }
-//   log(id|null) -> { rev, list: [{ t, k, group, color, text(), lines?: [{ name, text }] }] }     oldest first; group: day | talk | news
-//   diary(id)    -> [{ day, text }]   (diaryRev, if given, changes whenever a page does)
+//   detail(id)   -> { name, sub, act, mind, needs: [{ label, v }], facts: [[label, value]], mood?, source?: 'ai' | 'routine' (who found the words in `mind`), friends?: [{ name, tier, v, color }] }
+//   log(id|null) -> { rev, list: [{ t, k, group, color, text(), lines?: [{ name, text }], src?: 'ai' }] }     oldest first; group: day | talk | news
+//   diary(id)    -> [{ day, text, src?: 'ai' }]   (diaryRev, if given, changes whenever a page does)
 //   time(tick)   -> '2:41 PM', dayOf(tick) -> 3
 //   portrait(canvas, id), look() -> a string that changes when portraits must be redrawn
 //   hit(px, py)  -> { resident: id, model } | { object, model } | null
@@ -695,19 +695,20 @@ function create(A) {
     if (mine) renderWho(who);
     once('filters', t('ob.f.all') + st.filter, () => put($$('filters'), GROUPS.map(g => { const b = el('button', null, t('ob.f.' + g)); b.type = 'button'; press(b, st.filter === g); b.addEventListener('click', () => { st.filter = g; st.limit = 80; render(); }); return b; })));
     const id = mine ? who.id : null, log = A.log(id), today = A.clock().day;
+    const aiTag = () => { const n = el('span', 'src ai', t('ob.mind.ai')); n.setAttribute('title', t('ob.mindTitle.ai')); return n; }; // only beside words that came from it
     once('book', [id, st.filter, st.limit, log.rev, today, A.diaryRev ? A.diaryRev() : '', t('ob.none')].join('|'), () => {
       const sc = $$('bookScroll'), before = sc.scrollHeight, at = sc.scrollTop;
       const all = log.list.filter(e => st.filter === 'all' || e.group === st.filter), kids = [], diary = {}; let day = null, n = 0;
-      if (mine) for (const d of A.diary(id)) diary[d.day] = d.text;
+      if (mine) for (const d of A.diary(id)) diary[d.day] = d;
       for (let i = all.length - 1; i >= 0 && n < st.limit; i--, n++) {
         const e = all[i], d = A.dayOf(e.t);
         if (d !== day) {
           day = d; kids.push(el('li', 'when', t(d === today ? 'ob.today' : 'ob.day', { n: d })));
-          if (diary[d] && st.filter === 'all') { const q = el('li', 'diary'); q.append(el('b', null, t('ob.diary')), el('span', null, diary[d])); kids.push(q); }
+          if (diary[d] && st.filter === 'all') { const q = el('li', 'diary'); q.append(el('b', null, t('ob.diary')), el('span', null, diary[d].text)); if (diary[d].src === 'ai') q.append(aiTag()); kids.push(q); }
         }
         const li = el('li', 'ev ' + e.group + (e.k === 'mind' ? ' mind' : '')), dot = el('i'); if (e.color) dot.style.background = e.color;
         const body = el('div'); body.append(el('span', null, e.text()));
-        if (mine && e.lines && e.lines.length) { const d = el('div', 'said'); for (const l of e.lines) { const p = el('p'); p.append(el('b', null, l.name), ' ', l.text); d.append(p); } body.append(d); } // on a resident's own page: what was said
+        if (mine && e.lines && e.lines.length) { const d = el('div', 'said'); for (const l of e.lines) { const p = el('p'); p.append(el('b', null, l.name), ' ', l.text); d.append(p); } if (e.src === 'ai') d.append(aiTag()); body.append(d); } // on a resident's own page: what was said
         li.append(el('time', null, A.time(e.t)), dot, body); kids.push(li);
       }
       if (!n) kids.push(el('li', 'empty', t('ob.none')));

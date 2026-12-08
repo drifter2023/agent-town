@@ -114,7 +114,7 @@ export interface Resident {
   bubble: { text: string; untilTick: number } | null;
   facts: ResidentFact[];
   trail: Array<[number, number]>; // tiles walked during the latest minute, so a viewer can draw the walk smoothly
-  talk: { withId: string; untilTick: number } | null;
+  talk: { withId: string; untilTick: number; way?: Array<[number, number]> } | null; // way: the steps that still bring them together
   nextPick: number; // when they next think about where to go in their free time
   lastPlaces: string[]; // the latest three places visited
   lastTalk: number;
@@ -161,10 +161,11 @@ export interface ResidentView {
   heard: string | null; // the latest story someone told them
   mood: Mood;
   thought: string;
-  mind: MindSource;
+  mind: MindSource; // who put `thought` into words
   friends: Bond[]; // the three warmest, at least a Friend
   sheltered: boolean; // waiting out the rain under a roof
   withId: string | null; // who they are talking to
+  face: -1 | 0 | 1; // which way they look on the screen while they stand: left, at the viewer, right
 }
 
 export interface TownSnapshot {
@@ -197,10 +198,12 @@ export interface Env {
   TOWN: DurableObjectNamespace;
   ASSETS?: Fetcher;
   DEFAULT_TOWN?: string;
+  /** More towns, separated by commas. Any name that is neither here nor DEFAULT_TOWN is a 404, and an object left over under it deletes itself. */
+  TOWNS?: string;
   /** Workers AI. Optional: without it every resident lives by the routine mind. */
   AI?: Ai;
   /** Overrides DEFAULT_MODEL in llm.ts. "off" switches the AI mind off. */
   AI_MODEL?: string;
-  /** Calls per UTC day for the whole town. Default 1000. */
+  /** Calls per UTC day for the whole town. Default 1200. The limit on neurons in llm.ts holds as well. */
   AI_DAILY_CALLS?: string;
 }

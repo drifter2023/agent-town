@@ -170,6 +170,8 @@ ${kit('shell.html').replace('<!--LOOK-->', look)}
 <script src="/engine.js"></script>
 <script src="/observer.js"></script>
 <script src="/atmosphere.js"></script>
+<script src="/line.js"></script>
+<script src="/stage.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

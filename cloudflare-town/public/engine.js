@@ -1534,6 +1534,7 @@ function residentCacheKey(o, palId, scale) {
     o.color || 'Coral',
     o.acc || 'None',
     o.online === false ? '0' : '1',
+    o.look || 0,
   ].join('|');
 }
 
@@ -1597,7 +1598,7 @@ function buildResidentSprite8Bit(o, pal, scale) {
 
   // Pass 2: Symmetrical Species-Aware Pixel Face & Glasses Stamp
   const headY = Math.round(ay + (-21 - 9 * A.h) * A.s * sc);
-  stampCitizenFace(g, o, tok, ax, headY, isKid);
+  stampCitizenFace(g, o, tok, ax + (o.look || 0), headY, isKid);
 
   // Pass 3: Single 1px Tinted Sel-Out Outer Silhouette (#0F0F0F for offline monochrome)
   g.applyOutline('selout', p, tok._mono);
@@ -2318,7 +2319,7 @@ function hat(c, k, oc) {
 }
 function headAcc(c, o, oc) {
   const ey = -29;
-  if (o.acc === 'Glasses') { c.lineWidth = 1; c.strokeStyle = '#3B2F45'; [-3.8, 3.8].forEach(dx => { c.beginPath(); c.arc(dx, ey, 3, 0, 7); c.stroke(); }); line(c, [-.8, ey], [.8, ey], '#3B2F45', 1); }
+  if (o.acc === 'Glasses') { const lk = (o.look || 0) * 2; c.lineWidth = 1; c.strokeStyle = '#3B2F45'; [lk - 3.8, lk + 3.8].forEach(dx => { c.beginPath(); c.arc(dx, ey, 3, 0, 7); c.stroke(); }); line(c, [lk - .8, ey], [lk + .8, ey], '#3B2F45', 1); }
   if (o.acc === 'Cap') { c.beginPath(); c.arc(0, -33, 9.8, Math.PI, 0); c.closePath(); c.fillStyle = oc; c.fill(); ink(c, 1.2); rr(c, -12, -34.5, 11, 3, 1.5, shade(oc, .8), 1); }
   if (o.acc === 'Headphones') { c.beginPath(); c.arc(0, -31, 11, Math.PI * 1.05, Math.PI * 1.95); c.strokeStyle = '#3B2F45'; c.lineWidth = 2; c.stroke(); rr(c, -12.5, -32, 4, 7, 2, oc, 1); rr(c, 8.5, -32, 4, 7, 2, oc, 1); }
   if (o.acc === 'Flower clip') { [[0, 0], [2.2, 1.5], [-2.2, 1.5], [1.4, -2], [-1.4, -2]].forEach(([dx, dy]) => circ(c, 6 + dx, -37 + dy, 1.6, '#F7A8C4', 0)); circ(c, 6, -36.5, 1, '#F2C14E', 0); }
@@ -2379,7 +2380,7 @@ function figure(c, o, cx, cy, sp) {
   inHead(() => {
     if (sp) { ears(c, sp, F); critterHead(c, o, sp, F); }
     else {
-      circ(c, 0, -30, 9.5, skin, 1.3); hairFront(c, o.hair, hair, 0, 0); face(c);
+      circ(c, 0, -30, 9.5, skin, 1.3); hairFront(c, o.hair, hair, 0, 0); c.save(); c.translate((o.look || 0) * 2, 0); face(c); c.restore();
       if (o.age === 'Elder') { line(c, [-7, -27.6], [-5.4, -27], 'rgba(59,47,69,.4)', .7); line(c, [7, -27.6], [5.4, -27], 'rgba(59,47,69,.4)', .7); line(c, [-5.2, -32.6], [-2.2, -32.2], shade(hair, .9), 1.1); line(c, [5.2, -32.6], [2.2, -32.2], shade(hair, .9), 1.1); }
     }
     const hatted = T.hat || o.acc === 'Cap';
@@ -2459,6 +2460,7 @@ function critterHead(c, o, sp, F) {
   else if (sp.boxy) rr(c, -9.8, -39.4, 19.6, 18.6, 7.5, base, 1.3);
   else if (sp.frog) { [-5.2, 5.2].forEach(x => circ(c, x, -37.2, 4.3, base, 1.2)); ell(c, 0, -29.2, 10.6, 8.8, base, 1.3); [-5.2, 5.2].forEach(x => { circ(c, x, -37.4, 2.9, WH, .8); ell(c, x, -37.2, 1.5, 2, '#3B2F45', 0); circ(c, x + .5, -38, .6, WH, 0); }); }
   else ell(c, 0, hy, 10, 9.4, base, 1.3);
+  if (o.look) { c.save(); c.translate(o.look * 2, 0); } // the face turns to one side (-1 left, 1 right), the head stays
   // markings
   if (sp.faceWhite) { circ(c, -3.6, -29.4, 5.2, WH, 0); circ(c, 3.6, -29.4, 5.2, WH, 0); ell(c, 0, -25.6, 6.2, 3.8, WH, 0); }
   if (sp.discs) [-4.2, 4.2].forEach(x => circ(c, x, -29.6, 5, F.lt, .8));
@@ -2487,6 +2489,7 @@ function critterHead(c, o, sp, F) {
   }
   if (sp.teeth) rr(c, -1.1, -24.6, 2.2, 1.9, .5, WH, .6);
   if (sp.whisk) [-1, 1].forEach(s => { line(c, [s * 6.4, -26.8], [s * 11.6, -27.8], 'rgba(59,47,69,.45)', .6); line(c, [s * 6.4, -25.6], [s * 11.6, -24.8], 'rgba(59,47,69,.45)', .6); });
+  if (o.look) c.restore();
 }
 function critter(c, o, cx, cy) { const sp = SPECIES[o.species] || SPECIES.cat; figure(c, o, cx, cy, sp); }
 
@@ -3785,10 +3788,16 @@ function strings(c, x, y, o) { // lanterns strung across a street, span along x
 
 // ---------- trees: one clean outline around the whole crown ----------
 function crown(c, blobs, col, hi, lite, inkW) {
-  if (OUT && !lite) { c.strokeStyle = INK; c.lineWidth = (inkW || 1.3) * 2; blobs.forEach(([x, y, r]) => { c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.stroke(); }); }
+  const px = c._isPixelCtx === true; if (px && YELLOW[col]) [col, hi] = YELLOW[col];
+  if (OUT && !lite) { // in 8-bit the outline is a full pixel (2 units) outside the leaves: one drawn on their edge is half painted over again
+    if (px) { c.fillStyle = INK; blobs.forEach(([x, y, r]) => { c.beginPath(); c.arc(x, y, r + 2.4, 0, 6.2832); c.fill(); }); }
+    else { c.strokeStyle = INK; c.lineWidth = (inkW || 1.3) * 2; blobs.forEach(([x, y, r]) => { c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.stroke(); }); }
+  }
   c.fillStyle = col; blobs.forEach(([x, y, r]) => { c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill(); });
   c.fillStyle = hi; blobs.forEach(([x, y, r], i) => { if (lite && i) return; c.beginPath(); c.arc(x - r * .26, y - r * .3, r * .66, 0, 6.2832); c.fill(); });
 }
+// Ginkgo yellow and the paving of the squares are the same colour in the 8-bit palette. There the tree is a deeper gold
+const YELLOW = { '#E8B93A': ['#B89000', '#E8D888'], '#F0C64A': ['#B89000', '#E8D888'] };
 const LEAF = { // [crown, light, deeper accent]
   oak: [['#5AA654', '#7CC36A'], ['#4F9A50', '#6FB863'], ['#66AF58', '#8BCB72'], ['#478F4E', '#66AE60']],
   sakura: [['#F3A6C2', '#FBC8DA'], ['#F7B6CD', '#FFDCE8'], ['#EE98B8', '#F9BDD2']],
@@ -3801,7 +3810,7 @@ function tree(c, x, y, o) {
   if (kind === 'cedar' || kind === 'pine') {
     const t = pick(r, kind === 'cedar' ? [['#3F7F58', '#57996A'], ['#37744F', '#4E8F62'], ['#478A5C', '#62A672']] : [['#4C8F5A', '#6BAC6C'], ['#417F50', '#5F9F62']]), H = (kind === 'cedar' ? 74 : 60) * k, W = (kind === 'cedar' ? 14 : 16) * k;
     if (lite) { poly(c, [[cx, cy - H], [cx - W, cy - 8], [cx + W, cy - 8]], t[0], 0); poly(c, [[cx, cy - H], [cx - W, cy - 8], [cx - W * .1, cy - 8]], t[1], 0); return; }
-    ell(c, cx + 5, cy + 1, 14 * k, 5.5 * k, 'rgba(40,30,60,.2)', 0); rr(c, cx - 2.4, cy - 14 * k, 4.8, 15 * k, 1.5, '#7A5038', 1); const n = 3; for (let i = 0; i < n; i++) { const b = cy - 9 * k - i * (H - 24 * k) / n, hh = (H - 10 * k) / n * 1.55, ww = W * (1.08 - i * .24); c.beginPath(); c.moveTo(cx, b - hh); c.lineTo(cx - ww, b); c.quadraticCurveTo(cx, b + 5 * k, cx + ww, b); c.closePath(); c.fillStyle = t[0]; c.fill(); ink(c, 1.2); c.beginPath(); c.moveTo(cx - .5, b - hh + 3); c.lineTo(cx - ww + 2.5, b - 1); c.quadraticCurveTo(cx - ww * .4, b + 1, cx - ww * .12, b + .5); c.closePath(); c.fillStyle = t[1]; c.fill(); } return;
+    ell(c, cx + 5, cy + 1, 14 * k, 5.5 * k, 'rgba(40,30,60,.2)', 0); rr(c, cx - 2.4, cy - 14 * k, 4.8, 15 * k, 1.5, '#7A5038', 1); const n = 3, px = OUT && c._isPixelCtx === true; /* as in crown(): the dark edge lies around the needles */ for (let i = 0; i < n; i++) { const b = cy - 9 * k - i * (H - 24 * k) / n, hh = (H - 10 * k) / n * 1.55, ww = W * (1.08 - i * .24); if (px) { c.beginPath(); c.moveTo(cx, b - hh - 4); c.lineTo(cx - ww - 3, b + 1); c.quadraticCurveTo(cx, b + 5 * k + 3, cx + ww + 3, b + 1); c.closePath(); c.fillStyle = INK; c.fill(); } c.beginPath(); c.moveTo(cx, b - hh); c.lineTo(cx - ww, b); c.quadraticCurveTo(cx, b + 5 * k, cx + ww, b); c.closePath(); c.fillStyle = t[0]; c.fill(); ink(c, 1.2); c.beginPath(); c.moveTo(cx - .5, b - hh + 3); c.lineTo(cx - ww + 2.5, b - 1); c.quadraticCurveTo(cx - ww * .4, b + 1, cx - ww * .12, b + .5); c.closePath(); c.fillStyle = t[1]; c.fill(); } return;
   }
   if (kind === 'niwaki') { // cloud-pruned garden pine
     if (!lite) ell(c, cx + 3, cy + 1, 15, 6, 'rgba(40,30,60,.2)', 0); c.beginPath(); c.moveTo(cx, cy); c.quadraticCurveTo(cx - 10, cy - 14, cx + 2, cy - 24); c.quadraticCurveTo(cx + 8, cy - 32, cx, cy - 42); c.lineCap = 'round'; if (OUT && !lite) { c.strokeStyle = INK; c.lineWidth = 6; c.stroke(); } c.strokeStyle = '#7F5640'; c.lineWidth = 3.8; c.stroke(); [[-13, -18, 11], [12, -26, 11], [-9, -34, 9.5], [2, -45, 10]].forEach(([a, b, s]) => { ell(c, cx + a, cy + b, s, s * .52, '#3F8457', lite ? 0 : 1.1); ell(c, cx + a - 2, cy + b - 1.6, s * .62, s * .26, '#66AB6E', 0); }); return;

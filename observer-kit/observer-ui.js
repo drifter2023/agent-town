@@ -6,9 +6,9 @@
 //   t(key, vars), canvas, mini,
 //   clock()      -> { text, minute, day, sky?: { kind, label, note }, event? }   sky and event are lines of the time plate, left out if absent
 //   roster()     -> [{ id, name, role, color, state, act, place }]      state: asleep | home | work | walk | talk | out
-//   detail(id)   -> { name, sub, act, mind, needs: [{ label, v }], facts: [[label, value]], mood?, source?: 'ai' | 'routine', friends?: [{ name, tier, v, color }] }
-//   log(id|null) -> { rev, list: [{ t, k, group, color, text(), lines?: [{ name, text }] }] }     oldest first; group: day | talk | news
-//   diary(id)    -> [{ day, text }]   (diaryRev, if given, changes whenever a page does)
+//   detail(id)   -> { name, sub, act, mind, needs: [{ label, v }], facts: [[label, value]], mood?, source?: 'ai' | 'routine' (who found the words in `mind`), friends?: [{ name, tier, v, color }] }
+//   log(id|null) -> { rev, list: [{ t, k, group, color, text(), lines?: [{ name, text }], src?: 'ai' }] }     oldest first; group: day | talk | news
+//   diary(id)    -> [{ day, text, src?: 'ai' }]   (diaryRev, if given, changes whenever a page does)
 //   time(tick)   -> '2:41 PM', dayOf(tick) -> 3
 //   portrait(canvas, id), look() -> a string that changes when portraits must be redrawn
 //   hit(px, py)  -> { resident: id, model } | { object, model } | null
@@ -85,19 +85,20 @@ function create(A) {
     if (mine) renderWho(who);
     once('filters', t('ob.f.all') + st.filter, () => put($$('filters'), GROUPS.map(g => { const b = el('button', null, t('ob.f.' + g)); b.type = 'button'; press(b, st.filter === g); b.addEventListener('click', () => { st.filter = g; st.limit = 80; render(); }); return b; })));
     const id = mine ? who.id : null, log = A.log(id), today = A.clock().day;
+    const aiTag = () => { const n = el('span', 'src ai', t('ob.mind.ai')); n.setAttribute('title', t('ob.mindTitle.ai')); return n; }; // only beside words that came from it
     once('book', [id, st.filter, st.limit, log.rev, today, A.diaryRev ? A.diaryRev() : '', t('ob.none')].join('|'), () => {
       const sc = $$('bookScroll'), before = sc.scrollHeight, at = sc.scrollTop;
       const all = log.list.filter(e => st.filter === 'all' || e.group === st.filter), kids = [], diary = {}; let day = null, n = 0;
-      if (mine) for (const d of A.diary(id)) diary[d.day] = d.text;
+      if (mine) for (const d of A.diary(id)) diary[d.day] = d;
       for (let i = all.length - 1; i >= 0 && n < st.limit; i--, n++) {
         const e = all[i], d = A.dayOf(e.t);
         if (d !== day) {
           day = d; kids.push(el('li', 'when', t(d === today ? 'ob.today' : 'ob.day', { n: d })));
-          if (diary[d] && st.filter === 'all') { const q = el('li', 'diary'); q.append(el('b', null, t('ob.diary')), el('span', null, diary[d])); kids.push(q); }
+          if (diary[d] && st.filter === 'all') { const q = el('li', 'diary'); q.append(el('b', null, t('ob.diary')), el('span', null, diary[d].text)); if (diary[d].src === 'ai') q.append(aiTag()); kids.push(q); }
         }
         const li = el('li', 'ev ' + e.group + (e.k === 'mind' ? ' mind' : '')), dot = el('i'); if (e.color) dot.style.background = e.color;
         const body = el('div'); body.append(el('span', null, e.text()));
-        if (mine && e.lines && e.lines.length) { const d = el('div', 'said'); for (const l of e.lines) { const p = el('p'); p.append(el('b', null, l.name), ' ', l.text); d.append(p); } body.append(d); } // on a resident's own page: what was said
+        if (mine && e.lines && e.lines.length) { const d = el('div', 'said'); for (const l of e.lines) { const p = el('p'); p.append(el('b', null, l.name), ' ', l.text); d.append(p); } if (e.src === 'ai') d.append(aiTag()); body.append(d); } // on a resident's own page: what was said
         li.append(el('time', null, A.time(e.t)), dot, body); kids.push(li);
       }
       if (!n) kids.push(el('li', 'empty', t('ob.none')));

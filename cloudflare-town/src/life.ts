@@ -19,19 +19,19 @@ export const dayOf = (tick: number): number => Math.floor(tick / 1440) + 1;
 export const lifeDay = (tick: number): number => Math.floor((tick - 300) / 1440) + 1;
 
 // ---------- who lives and works where ----------
-export interface Post { home: string; work: string; from: number; to: number; stops?: string[]; wet?: string[]; tasks: string[] }
+export interface Post { home: string; work: string; from: number; to: number; stops?: string[]; wet?: string[]; tasks: string[]; spots: string[] } // spots: where at the workplace, see spots.ts
 /** Zones are named, not numbered: `resolvePost` looks the label up, so a re-generated plan with other ids still works. */
 export const POSTS: Record<string, Post> = {
-  mei: { home: 'Nikaido Garden Homes', work: 'Yukinoshita Cafés', from: 7, to: 14, tasks: ['Kneading the morning dough', 'Baking melon pan', 'Filling the bread shelves', 'Serving fresh bread'] },
-  biscuit: { home: 'Omachi Old Town', work: 'Post Office', from: 8, to: 14, stops: ['Omachi Apartments', 'Nameri Riverside Homes', 'Nikaido Garden Homes', 'Bayview Apartments', 'Wadazuka Row Houses', 'Yuigahama Cottages', 'Hase Garden Houses', 'Ogigayatsu Homes', 'Zaimokuza Seaside Villas', 'South Beach Houses'], tasks: ['Sorting the mail', 'Delivering letters', 'Delivering parcels'] },
-  mochi: { home: 'Omachi Apartments', work: 'Komachi-dori Shops', from: 10, to: 17, tasks: ['Minding the craft shop', 'Wrapping a souvenir', 'Dusting the shelves', 'Napping behind the till'] },
-  tom: { home: 'Bayview Apartments', work: 'Yuigahama Market', from: 8, to: 16, tasks: ['Stacking Kamakura vegetables', 'Weighing tomatoes', 'Calling out the specials', 'Counting the till'] },
-  momo: { home: 'Hase Garden Houses', work: 'Onari-dori Cafés', from: 9, to: 17, tasks: ['Pulling espresso', 'Pouring a leaf into a latte', 'Wiping down the counter', 'Roasting a new blend'] },
-  hoot: { home: 'Sasuke Hillside Homes', work: 'Onari Elementary School', from: 8, to: 15, tasks: ['Teaching arithmetic', 'Reading a story to the class', 'Marking homework', 'Teaching the history of Kamakura'] },
-  ines: { home: 'Wadazuka Row Houses', work: 'Kamakura Central Hospital', from: 8, to: 16, tasks: ['Checking on the patients', 'Changing a bandage', 'Updating the charts', 'Handing out medicine'] },
-  nibbles: { home: 'Ogigayatsu Homes', work: 'Onari Elementary School', from: 8, to: 14, tasks: ['Learning arithmetic', 'Drawing in the back row', 'Playing at recess', 'Practising kanji'] },
-  walt: { home: 'South Beach Houses', work: 'Zaimokuza Harbor', from: 6, to: 12, stops: ['Zaimokuza Beach', 'Zaimokuza Harbor', 'Harbor Fish Market'], wet: ['Harbor Boatyard', 'Harbor Fish Market'], tasks: ['Fishing off the pier', 'Casting a line', 'Mending nets', 'Selling the catch'] },
-  hana: { home: 'Nameri Riverside Homes', work: 'Tsurugaoka Hachimangu', from: 8, to: 15, stops: ['Jomyoji Tea Garden', 'Hokokuji Bamboo Temple', 'Myohonji Temple', 'Genjiyama Park', 'Tsurugaoka Hachimangu'], wet: ['Jomyoji Tea Garden'], tasks: ['Raking the gravel', 'Pruning the azaleas', 'Watering the moss', 'Trimming the tea bushes'] },
+  mei: { home: 'Nikaido Garden Homes', work: 'Yukinoshita Cafés', from: 7, to: 14, tasks: ['Kneading the morning dough', 'Baking melon pan', 'Filling the bread shelves', 'Serving fresh bread'], spots: ['shop:bakery', 'shop'] },
+  biscuit: { home: 'Omachi Old Town', work: 'Post Office', from: 8, to: 14, stops: ['Omachi Apartments', 'Nameri Riverside Homes', 'Nikaido Garden Homes', 'Bayview Apartments', 'Wadazuka Row Houses', 'Yuigahama Cottages', 'Hase Garden Houses', 'Ogigayatsu Homes', 'Zaimokuza Seaside Villas', 'South Beach Houses'], tasks: ['Sorting the mail', 'Delivering letters', 'Delivering parcels'], spots: ['post', 'front'] },
+  mochi: { home: 'Omachi Apartments', work: 'Komachi-dori Shops', from: 10, to: 17, tasks: ['Minding the craft shop', 'Wrapping a souvenir', 'Dusting the shelves', 'Napping behind the till'], spots: ['shop:crafts', 'shop'] },
+  tom: { home: 'Bayview Apartments', work: 'Yuigahama Market', from: 8, to: 16, tasks: ['Stacking Kamakura vegetables', 'Weighing tomatoes', 'Calling out the specials', 'Counting the till'], spots: ['stall'] },
+  momo: { home: 'Hase Garden Houses', work: 'Onari-dori Cafés', from: 9, to: 17, tasks: ['Pulling espresso', 'Pouring a leaf into a latte', 'Wiping down the counter', 'Roasting a new blend'], spots: ['shop:coffee', 'shop'] },
+  hoot: { home: 'Sasuke Hillside Homes', work: 'Onari Elementary School', from: 8, to: 15, tasks: ['Teaching arithmetic', 'Reading a story to the class', 'Marking homework', 'Teaching the history of Kamakura'], spots: ['school'] },
+  ines: { home: 'Wadazuka Row Houses', work: 'Kamakura Central Hospital', from: 8, to: 16, tasks: ['Checking on the patients', 'Changing a bandage', 'Updating the charts', 'Handing out medicine'], spots: ['hospital'] },
+  nibbles: { home: 'Ogigayatsu Homes', work: 'Onari Elementary School', from: 8, to: 14, tasks: ['Learning arithmetic', 'Drawing in the back row', 'Playing at recess', 'Practising kanji'], spots: ['school', 'play'] },
+  walt: { home: 'South Beach Houses', work: 'Zaimokuza Harbor', from: 6, to: 12, stops: ['Zaimokuza Beach', 'Zaimokuza Harbor', 'Harbor Fish Market'], wet: ['Harbor Boatyard', 'Harbor Fish Market'], tasks: ['Fishing off the pier', 'Casting a line', 'Mending nets', 'Selling the catch'], spots: ['end', 'pier'] },
+  hana: { home: 'Nameri Riverside Homes', work: 'Tsurugaoka Hachimangu', from: 8, to: 15, stops: ['Jomyoji Tea Garden', 'Hokokuji Bamboo Temple', 'Myohonji Temple', 'Genjiyama Park', 'Tsurugaoka Hachimangu'], wet: ['Jomyoji Tea Garden'], tasks: ['Raking the gravel', 'Pruning the azaleas', 'Watering the moss', 'Trimming the tea bushes'], spots: ['garden', 'court'] },
 };
 const STOP_MIN = 55; // minutes per stop of a round, the walk included
 
@@ -53,6 +53,21 @@ export function dutyTask(id: string, role: string, zone: ZoneDef, tick: number):
   if (id === 'hana') return zone.label === 'Jomyoji Tea Garden' ? p.tasks[3] : p.tasks[Math.floor(tick / STOP_MIN) % 3];
   return p.tasks[Math.floor(tick / 60 + seedOf(id) % 7 + 7) % p.tasks.length];
 }
+
+/** What somebody stands next to in a zone, the most fitting first: their work, the event, food, or simply a good place to be. */
+export function spotTags(r: Resident, zone: ZoneDef, o: { working: boolean; event: TownEvent | null; home: boolean }): string[] {
+  const p = POSTS[r.id], l = zone.label;
+  if (o.home) return ['door', 'garden'];
+  if (o.working) return r.id === 'walt' ? (l === 'Harbor Fish Market' ? ['stall'] : l === 'Harbor Boatyard' ? ['gear'] : l === 'Zaimokuza Beach' ? ['shore', 'gear', 'seat'] : ['end', 'pier']) : r.id === 'biscuit' && p && l !== p.work ? ['door'] : p?.spots ?? [];
+  if (o.event) return EVENT_SPOTS[o.event.name] ?? [];
+  const at = placeOf(zone);
+  if (at.food) return r.needs.hunger < 60 ? ['stall', 'shop', 'seat'] : ['seat', 'shop', 'tea'];
+  return r.leanings.social < 0.5 ? ['end', 'library', 'seat', 'shore', 'garden'] : ['tea', 'play', 'court', 'seat', 'sight', 'library'];
+}
+const EVENT_SPOTS: Record<string, string[]> = { // where the crowd gathers
+  'Morning fish auction': ['stall', 'gear'], 'Archery at the shrine': ['court', 'sight'], 'Matcha in the bamboo': ['tea', 'court', 'seat'], 'Lantern evening': ['shop', 'court', 'sight'], 'Story hour': ['library', 'seat'],
+  'Beach clean-up': ['gear', 'seat', 'door'], 'Tea tasting': ['tea', 'garden', 'seat'], 'Windsurf race': ['gear', 'seat'], 'Fireworks over the bay': ['seat', 'door'], 'Bon dance': ['sight', 'play', 'tea'],
+};
 
 // ---------- weather ----------
 const W_TEXT: Record<WeatherKind, [string, string, string]> = { // by day, by night, journal entry
@@ -110,6 +125,20 @@ export function eventsOf(day: number, plan: TownPlan, seed: number): TownEvent[]
   }).sort((x, y) => x.from - y.from);
 }
 
+/** '3 PM', '5:30 PM'. */
+export const clock = (tick: number): string => { const m = ((tick % 1440) + 1440) % 1440, h = Math.floor(m / 60), mm = m % 60; return `${((h + 11) % 12) + 1}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+export type Phase = 'before' | 'on' | 'over';
+export const phaseOf = (e: TownEvent, tick: number): Phase => (tick < e.from ? 'before' : tick < e.to ? 'on' : 'over');
+/** The one sentence about an event that is true at this minute. The AI mind gets it word for word. */
+export function eventFact(e: TownEvent, tick: number, at: string): string {
+  const p = phaseOf(e, tick), ago = dayOf(tick) - dayOf(e.from), day = ago <= 0 ? '' : ago === 1 ? ' yesterday' : ` ${ago} days ago`, is = isAre(e.name), The = `The ${e.name.toLowerCase()} at ${at}`;
+  if (e.off) return `${The} ${is} called off today because of the rain.`;
+  return p === 'before' ? `${The} starts at ${clock(e.from)}, not yet begun: nobody has been there yet.` : p === 'on' ? `${The} ${is} on now, until ${clock(e.to)}.` : `${The} ended at ${clock(e.to)}${day}.`;
+}
+export const isAre = (name: string): 'is' | 'are' => (/^Fireworks/.test(name) ? 'are' : 'is');
+/** The event a memory belongs to (`ev-<day>-<n>`), or null. */
+export const eventOfFact = (id: string, plan: TownPlan, seed: number): TownEvent | null => { const m = id.match(/^ev-(\d+)-\d$/); return m ? eventsOf(Number(m[1]), plan, seed).find(e => e.id === id) ?? null : null; };
+
 // ---------- friendship ----------
 export const pairKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
 export const tierOf = (v: number): Bond['tier'] => (v >= 65 ? 'Close friend' : v >= 35 ? 'Friend' : 'Acquaintance');
@@ -166,39 +195,106 @@ export function thoughtOf(w: Words): string {
     Content: [`${at} is just right at this hour.`, 'Nothing to hurry for.'],
   };
   const bySky: Record<WeatherKind, string[]> = {
-    sunny: ['What a sky. You can see Mt. Fuji.'], breeze: ['The wind smells of salt today.'], overcast: ['Grey sky, soft light. I do not mind it.'],
-    rain: w.zone && placeOf(w.zone).indoor ? ['Good thing I am under a roof.', 'The rain sounds nice from in here.'] : ['I should have brought an umbrella.'], sakura: ['There are petals in my hair again.'],
+    sunny: dark(w.tick) ? ['So many stars tonight.', 'The moon has the whole street to itself.'] : ['What a sky. You can see Mt. Fuji.', 'Even the cats have moved into the shade.', 'I should sit in the sun for a minute.'], breeze: ['The wind smells of salt today.', 'That wind will have my hat one day.', 'Somebody will be chasing laundry now.'], overcast: ['Grey sky, soft light. I do not mind it.', 'It could rain. It could also not.'],
+    rain: w.zone && placeOf(w.zone).indoor ? ['Good thing I am under a roof.', 'The rain sounds nice from in here.'] : ['I should have brought an umbrella.', 'My shoes will need a day to dry.'], sakura: ['There is a petal on my head again.', 'One petal landed on my nose. That must be luck.'],
   };
-  const list = s < 0.35 ? bySky[w.weather] : byMood[w.mood];
+  const own = w.mood === 'Content' || w.mood === 'Cheerful' || w.mood === 'Focused' ? VOICES[w.r.id]?.mind : undefined;
+  const list = s < 0.15 ? bySky[w.weather] : own && s < 0.7 ? own : byMood[w.mood];
   return pick(list, rnd(seedOf(w.r.id), w.tick, 4));
 }
+const dark = (tick: number): boolean => { const m = tick % 1440; return m >= 1080 || m < 330; };
 
-const HELLO: Record<string, string[]> = { // each voice has its own way to open
-  mei: ['Morning! Still warm from the oven.', 'Oh, hello. Have you eaten?'], biscuit: ['Hi hi hi! No letter for you today!', 'There you are!'], mochi: ['Mm. Hello.', 'You again. Good.'], tom: ['Hello there, neighbour.', 'Good to see you.'], momo: ['Hey! Sit down a minute.', 'Hello, hello!'],
-  hoot: ['Ah, good day to you.', 'Whom do I see there?'], ines: ['Hello! Looking after yourself?', 'Hi. You look well.'], nibbles: ['Hey! Guess what!', 'Hi! Want to see something?'], walt: ['Ahoy.', 'Hm. Nice day for it.'], hana: ['Hello! Mind the flower bed.', 'Oh, what a nice surprise.'],
+/** A voice: how they talk and what is on their mind (for the AI), greetings by time of day, thoughts, and small talk that nobody else would make. */
+interface Voice { note: string; hello: string[]; am: string[]; pm: string[]; eve: string[]; mind: string[]; talk: Array<[topic: string, question: string, answer: string]> }
+export const VOICES: Record<string, Voice> = {
+  mei: { note: 'brisk and practical, talks of dough and oven times, worries about cracked melon pan',
+    hello: ['Oh, hello. Have you eaten?', 'You look hungry. Are you?'], am: ['Morning! Still warm from the oven.'], pm: ['Hello! There are two rolls left.'], eve: ['Evening! The oven is off at last.'],
+    mind: ['If the crust cracks once more I will call it a pattern.', 'Tom still owes me a crate of lemons.', 'Somebody should invent a quieter rolling pin.'],
+    talk: [['melon pan', 'How is the melon pan coming along?', 'The crust cracked again. Less sugar next time.'], ['the old oven', 'Is the old oven still holding up?', 'It leans to the left. So do my loaves.'], ['walnut rolls', 'What sold out first?', 'The walnut rolls. I did not get one myself.']] },
+  biscuit: { note: 'quick, excited, short sentences, proud of never losing a letter, puzzled by a postcard with no name on it',
+    hello: ['There you are!', 'Hi hi hi! No letter for you today!'], am: ['Morning! I am already late!'], pm: ['Hi! Half the bag is empty!'], eve: ['Evening! All letters are home!'],
+    mind: ['Left paw, right paw, next door.', 'That postcard has to belong to somebody.', 'I could smell that this one came from the seaside.'],
+    talk: [['a postcard with no name', 'Anything odd in the mail?', 'A postcard with no name on it. I will find the owner!'], ['shortcuts', 'Which lane is the fastest?', 'The one behind the station. Now two of us know.'], ['the longest round', 'How far do you run in a day?', 'From the river to the sea and back. Twice!']] },
+  mochi: { note: 'few words, dry and teasing, loves naps and warm windowsills, dislikes noise',
+    hello: ['Mm. Hello.', 'You again. Good.'], am: ['Morning. Not so loud.'], pm: ['Mm. I was nearly asleep.'], eve: ['Evening. My best hour.'],
+    mind: ['This spot is warm. I was here first.', 'If I blink slowly, the day goes slower too.', 'Paper cranes. Who keeps buying paper cranes?'],
+    talk: [['naps', 'Did you sleep at the till again?', 'I was guarding it. With my eyes closed.'], ['the craft shop', 'Have you sold anything?', 'One paper crane. I wrapped it for ten minutes.'], ['windowsills', 'Where is the best windowsill in town?', 'Not telling. It only fits one.']] },
+  tom: { note: 'plain and neighbourly, counts everything, talks of vegetables, has a cart with a bad wheel',
+    hello: ['Hello there, neighbour.', 'Good to see you.'], am: ['Morning, neighbour. Crates are in.'], pm: ['Afternoon. Mind the cart.'], eve: ['Evening, neighbour. Shutters are down.'],
+    mind: ['Count the crates, then count them again.', 'That cart wheel will see another spring.', 'The early radish gets the good basket.'],
+    talk: [['tomatoes', 'Are the tomatoes ripe yet?', 'Two more days. Not one sooner.'], ['the price of radish', 'Is everything dearer again?', 'Only the radish. I have said sorry to everybody.'], ['a bad wheel', 'Did you fix that cart?', 'One wheel. Now the other three squeak.']] },
+  momo: { note: 'playful, describes everything as a taste, plays scratched old records in the café',
+    hello: ['Hey! Sit down a minute.', 'Hello, hello!'], am: ['Morning! First cup or second?'], pm: ['Hey! You look like an iced latte.'], eve: ['Evening! The machine is asleep, I am not.'],
+    mind: ['Toast and rain. That is how the blend should taste.', 'I can still hear that record skipping.', 'Somewhere there is a cup that does not drip.'],
+    talk: [['a new blend', 'Is the new blend ready?', 'Almost. It tastes of toast and rain.'], ['latte art', 'What did you pour today?', 'A fern. Somebody thanked me for the fish.'], ['old records', 'What do you play in the café?', 'A scratched one. It skips at the best part.']] },
+  hoot: { note: 'old-fashioned and precise, offers small facts of town history, keeps losing the spectacles',
+    hello: ['Whom do I see there?', 'Ah, good company.'], am: ['Good morning to you.'], pm: ['Ah, good day to you.'], eve: ['Good evening to you.'],
+    mind: ['One good question is worth three answers.', 'I must not mark homework after nine again.', 'On the old maps this street lies a little to the left.'],
+    talk: [['homework', 'How was the homework this time?', 'One pupil wrote about a whale with a hat. Full marks.'], ['old Kamakura', 'Tell me something about the old town.', 'This street was a stream once. It still hums after rain.'], ['lost spectacles', 'Have you found your spectacles?', 'They were on my beak the whole time.']] },
+  ines: { note: 'calm and direct, makes kind jokes, tells everybody to rest and never does',
+    hello: ['Hello! Looking after yourself?', 'Hi. You look well.'], am: ['Morning. Did you sleep enough?'], pm: ['Hi. Have you had some water?'], eve: ['Evening. You should sit down.'],
+    mind: ['Shoulders down. Breathe out. Good advice, nurse.', 'I said four minutes of rest, and I meant it.', 'Nobody has fainted all day. Suspicious.'],
+    talk: [['the ward', 'Was it a busy round?', 'One bandage and three jokes. The jokes worked faster.'], ['sitting down', 'Do you ever sit down?', 'On the stairs, for four minutes. It was a holiday.'], ['first aid', 'Is the first-aid class still on?', 'Yes. I need somebody who can faint well.']] },
+  nibbles: { note: 'a curious child, asks odd questions, always hungry, has a kite stuck in a tree',
+    hello: ['Hey! Guess what!', 'Hi! Want to see something?'], am: ['Morning! I had two breakfasts!'], pm: ['Hi! School is so long!'], eve: ['Hi! I am allowed to be up!'],
+    mind: ['The kite is still up there. I just know it.', 'Eleven seeds left. Ten. Nine.', 'What if the sea is only a very big puddle?'],
+    talk: [['a kite in a tree', 'Did you get your kite back?', 'It is still in the tree. I can see its tail!'], ['kanji', 'How is the kanji going?', 'I know a hundred now. Ninety are about food.'], ['sunflower seeds', 'What is in your cheeks?', 'Nothing. Seeds. Do you want one?']] },
+  walt: { note: 'gruff old fisher, very short sentences, tells of the big fish that got away',
+    hello: ['Ahoy.', 'Hm. There you are.'], am: ['Morning. Tide is turning.'], pm: ['Hm. Boats are in.'], eve: ['Evening. Nets are dry.'],
+    mind: ['It was this big. Nobody believes me.', 'Knot, pull, knot, pull.', 'The gulls know something.'],
+    talk: [['the one that got away', 'Any sign of the big one?', 'Broke my line again. I think it waved.'], ['the tide', 'How was the water?', 'Flat before dawn. Fish like a quiet street too.'], ['old nets', 'Still mending that net?', 'It is more knots than net by now.']] },
+  hana: { note: 'gentle and observant, speaks of plants and snails as if they were neighbours',
+    hello: ['Oh, what a nice surprise.', 'Hello! Mind the moss.'], am: ['Morning! The dew is still on.'], pm: ['Hello! I have soil on my nose, I know.'], eve: ['Evening. The flowers have closed up.'],
+    mind: ['The snail made it to the wall. Good for the snail.', 'Blue or pink? Let the hydrangeas decide.', 'Moss never hurries, and look at it.'],
+    talk: [['hydrangeas', 'Are the hydrangeas awake?', 'Blue by the wall, pink by the gate. They argue.'], ['moss', 'Is moss hard work?', 'You water it and you wait. Then you wait again.'], ['a snail', 'What is in that basket?', 'A snail. It is moving to a better neighbourhood.']] },
 };
-export const helloOf = (r: Resident, tick: number): string => pick(HELLO[r.id] ?? ['Hello!'], rnd(seedOf(r.id), tick, 8));
+export function helloOf(r: Resident, tick: number): string {
+  const v = VOICES[r.id], h = Math.floor((tick % 1440) / 60); if (!v) return 'Hello!';
+  return pick([...v.hello, ...(h >= 4 && h < 11 ? v.am : h >= 11 && h < 18 ? v.pm : v.eve)], rnd(seedOf(r.id), tick, 8));
+}
 /** The rest of a conversation after the greeting: three or four turns, starting with `b`. */
-export function turnsOf(a: Resident, b: Resident, o: { tick: number; weather: WeatherKind; fact: string | null; event: TownEvent | null; tier: Bond['tier']; about: string | null; mood: Mood }): { topic: string; lines: Array<{ id: string; text: string }> } {
+export function turnsOf(a: Resident, b: Resident, o: { tick: number; weather: WeatherKind; fact: string | null; event: TownEvent | null; there: boolean; sky: boolean; tier: Bond['tier']; about: string | null; mood: Mood }): { topic: string; lines: Array<{ id: string; text: string }> } {
   const r = rnd(seedOf(a.id), seedOf(b.id), o.tick), A = (text: string) => ({ id: a.id, text }), B = (text: string) => ({ id: b.id, text });
   const bye = o.tier === 'Close friend' ? pick(['Same time tomorrow?', 'Come by later, I mean it.'], r) : o.tier === 'Friend' ? pick(['See you around!', 'Let us do this again.'], r) : pick(['Well, take care.', 'Nice talking to you.'], r);
-  if (o.fact) return { topic: 'some news', lines: [B('What is new?'), A(o.fact), B(b.leanings.adventurous > 0.5 ? 'No! Really? I want to hear everything.' : 'Is that so. Good to know.'), A(bye)] };
-  if (o.event && !o.event.off) return { topic: `the ${o.event.name.toLowerCase()}`, lines: [B(`Are you going to the ${o.event.name.toLowerCase()}?`), A(a.leanings.social > 0.5 ? 'I would not miss it. Come along!' : 'If it is not too crowded.'), B(bye)] };
-  if (o.about && o.tier !== 'Acquaintance') return { topic: o.about, lines: [B(`Have you seen ${o.about} lately?`), A(pick([`${o.about} is doing fine, I think.`, `We should all go out together, with ${o.about}.`], r)), B(bye)] };
+  if (o.fact) return { topic: 'some news', lines: [B(pick(['What is new?', 'Anything I should know?', 'You look like you have news.'], r)), A(o.fact), B(pick(b.leanings.adventurous > 0.5 ? ['No! Really? I want to hear everything.', 'And nobody told me?', 'I have to tell somebody at once.'] : ['Is that so. Good to know.', 'Well, well. Who would have thought.', 'You hear everything first.'], rnd(seedOf(b.id), o.tick, 6))), A(bye)] };
+  const q = rnd(seedOf(b.id), seedOf(a.id), o.tick, 5), ev = o.event && !o.event.off ? o.event : null, en = ev ? ev.name.toLowerCase() : '';
+  if (ev && q < (o.there ? 0.7 : 0.35)) {
+    const on = phaseOf(ev, o.tick) === 'on';
+    return { topic: `the ${en}`, lines: o.there ? [B(pick(['Good spot you have here.', 'So many people today.'], r)), A(a.leanings.social > 0.5 ? `I would not miss the ${en}.` : 'From here I can see it all, and nobody sees me.'), B(bye)]
+      : [B(on ? `The ${en} ${isAre(ev.name)} on now. Are you going?` : `Are you going to the ${en}? It starts at ${clock(ev.from)}.`), A(a.leanings.social > 0.5 ? (on ? 'On my way. Come along!' : 'I would not miss it. Come along!') : 'If it is not too crowded.'), B(bye)] };
+  }
+  if (o.about && o.tier !== 'Acquaintance' && q < 0.5) return { topic: o.about, lines: [B(`Have you seen ${o.about} lately?`), A(pick([`${o.about} is doing fine, I think.`, `We should all go out together, with ${o.about}.`, `${o.about} walked past me without a word. Busy day.`], r)), B(bye)] };
   if (o.mood === 'Tired') return { topic: 'a long day', lines: [B('You look tired.'), A('Long day. I am going to bed early.'), B('Do that. ' + bye)] };
-  const sky: Record<WeatherKind, [string, string]> = { sunny: ['Lovely sun today.', 'I can see Mt. Fuji from my street.'], breeze: ['That wind! Straight off the bay.', 'The windsurfers must be happy.'], overcast: ['Looks like it might rain.', 'It can make up its mind any time.'], rain: ['What weather.', 'Good for the hydrangeas, at least.'], sakura: ['Look at all these petals.', 'I could stand here for an hour.'] };
-  if (r < 0.5) return { topic: 'the weather', lines: [B(sky[o.weather][0]), A(sky[o.weather][1]), B(bye)] };
+  const sky: Record<WeatherKind, [string, string]> = { sunny: dark(o.tick) ? ['Look at all those stars.', 'I counted forty. Then I lost count.'] : ['Plenty of sun today.', 'I can see Mt. Fuji from my street.'], breeze: ['That wind! Straight off the bay.', 'The windsurfers must be happy.'], overcast: ['Looks like it might rain.', 'It can make up its mind any time.'], rain: ['What weather.', 'Good for the hydrangeas, at least.'], sakura: ['Look at all these petals.', 'I could stand here for an hour.'] };
+  if (o.sky && q > 0.78) return { topic: WEATHER, lines: [B(sky[o.weather][0]), A(sky[o.weather][1]), B(bye)] };
+  const own = VOICES[a.id]?.talk;
+  if (own && q < 0.95) { const t = own[(dayOf(o.tick) + Math.floor(r * own.length)) % own.length]; return { topic: t[0], lines: [B(t[1]), A(t[2]), B(bye)] }; }
   return { topic: 'work', lines: [B(`How is life as a ${a.role}?`), A(a.leanings.ambitious > 0.55 ? 'Busy. I have plans, you know.' : 'Slow and steady, the way I like it.'), B(bye)] };
 }
+export const WEATHER = 'the weather';
 
-export function diaryOf(r: Resident, day: number, o: { weather: WeatherKind; names: (ids: string[]) => string[]; label: (id: string) => string }): DiaryEntry {
-  const t = r.today, met = o.names(Object.keys(t.met).sort((x, y) => t.met[y] - t.met[x])), places = [...new Set(t.places)].map(o.label).filter(Boolean);
-  const s: string[] = [];
-  s.push(o.weather === 'rain' ? 'Rain on the roof tonight.' : o.weather === 'sakura' ? 'I shook petals out of my sleeves before bed.' : pick(['A good day, all in all.', 'An ordinary day, and I liked it.', 'The day went by quickly.'], rnd(seedOf(r.id), day)));
-  if (t.event) s.push(`I was there for the ${t.event.toLowerCase()}.`); else if (places.length) s.push(`I went to ${places[places.length - 1]}.`);
-  if (met.length) s.push(met.length > 1 ? `I talked with ${met[0]} and ${met[1]}.` : `I talked with ${met[0]}.`); else s.push(r.leanings.social > 0.6 ? 'I hardly talked to anyone. Tomorrow I will.' : 'It was quiet, which suits me.');
-  if (r.coins - t.coins > 12) s.push('The purse is a little heavier.');
-  return { day, text: s.join(' '), src: 'routine' };
+/** The exchange of the day that is worth remembering: two lines in a row, and where they were said. */
+export interface Moment { news: boolean; withName: string; at: string; first: { name: string; text: string }; second: { name: string; text: string }; event: string | null }
+const AFTER: Record<string, string[]> = { // how a routine diary page ends, by the feeling of the day
+  lonely: ['I would have liked to say more.', 'The house is very quiet now.'], glad: ['I am still smiling about it.', 'I will remember that one.'], proud: ['I was glad to be part of it.', 'I stood there longer than I had planned.'],
+  tired: ['My feet are asleep already.', 'I will think about it tomorrow.'], amused: ['I laughed all the way home.', 'I must tell that to somebody.'], calm: ['That was enough for one day.', 'Nothing else needs to happen tonight.'], eager: ['Tomorrow I want to know more.', 'I have an idea for tomorrow.'],
+};
+export const FEELINGS: Record<string, string> = { lonely: 'a little lonely', glad: 'warm and glad', proud: 'proud to have been there', tired: 'tired to the bone, but fine', amused: 'secretly amused', calm: 'calm', eager: 'restless for tomorrow' };
+/** One feeling for the day, from how it went and who they are. */
+export function feelingOf(r: Resident, day: number): string {
+  const l = r.leanings, list = ['calm', 'amused']; if (r.needs.social < 35) return 'lonely';
+  if (r.today.event) list.push('proud', 'proud'); if (Object.keys(r.today.met).length > 2) list.push('glad', 'glad'); if (r.needs.energy < 35) list.push('tired'); if (l.ambitious > 0.55 || l.adventurous > 0.7) list.push('eager', 'eager');
+  return pick(list, rnd(seedOf(r.id), day, 31));
+}
+
+/** One moment, not a list of places and people. */
+export function diaryOf(r: Resident, day: number, o: { weather: WeatherKind; label: (id: string) => string; moment: Moment | null }): DiaryEntry {
+  const t = r.today, m = o.moment, rest = AFTER[feelingOf(r, day)], end = pick(rest, rnd(seedOf(r.id), day, 32)), place = t.places.length ? o.label(t.places[t.places.length - 1]) : '', k = rnd(seedOf(r.id), day, 33); let s: string;
+  if (t.event && (!m || k < 0.4 || feelingOf(r, day) === 'proud')) s = `I was there for the ${t.event.toLowerCase()}. ${end}`;
+  else if (m) { const x = m.news ? m.first : m.second; s = x.name === r.name ? `I told ${m.withName}: "${x.text}" ${end}` : `${x.name} said${m.at ? ` at ${m.at}` : ''}: "${x.text}" ${end}`; }
+  else if (place) s = `I sat for a while at ${place} and talked to nobody. ${end}`;
+  else s = o.weather === 'rain' ? `Rain on the roof, and I have not said a word to anyone. ${end}` : `It was only work and home today. ${end}`;
+  return { day, text: s, src: 'routine' };
 }
 
 /** Old journal entries keep their headline but not the words that were said, so the saved town stays small. */

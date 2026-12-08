@@ -1529,6 +1529,7 @@ function residentCacheKey(o, palId, scale) {
     o.color || 'Coral',
     o.acc || 'None',
     o.online === false ? '0' : '1',
+    o.look || 0,
   ].join('|');
 }
 
@@ -1592,7 +1593,7 @@ function buildResidentSprite8Bit(o, pal, scale) {
 
   // Pass 2: Symmetrical Species-Aware Pixel Face & Glasses Stamp
   const headY = Math.round(ay + (-21 - 9 * A.h) * A.s * sc);
-  stampCitizenFace(g, o, tok, ax, headY, isKid);
+  stampCitizenFace(g, o, tok, ax + (o.look || 0), headY, isKid);
 
   // Pass 3: Single 1px Tinted Sel-Out Outer Silhouette (#0F0F0F for offline monochrome)
   g.applyOutline('selout', p, tok._mono);

@@ -602,7 +602,7 @@ function hat(c, k, oc) {
 }
 function headAcc(c, o, oc) {
   const ey = -29;
-  if (o.acc === 'Glasses') { c.lineWidth = 1; c.strokeStyle = '#3B2F45'; [-3.8, 3.8].forEach(dx => { c.beginPath(); c.arc(dx, ey, 3, 0, 7); c.stroke(); }); line(c, [-.8, ey], [.8, ey], '#3B2F45', 1); }
+  if (o.acc === 'Glasses') { const lk = (o.look || 0) * 2; c.lineWidth = 1; c.strokeStyle = '#3B2F45'; [lk - 3.8, lk + 3.8].forEach(dx => { c.beginPath(); c.arc(dx, ey, 3, 0, 7); c.stroke(); }); line(c, [lk - .8, ey], [lk + .8, ey], '#3B2F45', 1); }
   if (o.acc === 'Cap') { c.beginPath(); c.arc(0, -33, 9.8, Math.PI, 0); c.closePath(); c.fillStyle = oc; c.fill(); ink(c, 1.2); rr(c, -12, -34.5, 11, 3, 1.5, shade(oc, .8), 1); }
   if (o.acc === 'Headphones') { c.beginPath(); c.arc(0, -31, 11, Math.PI * 1.05, Math.PI * 1.95); c.strokeStyle = '#3B2F45'; c.lineWidth = 2; c.stroke(); rr(c, -12.5, -32, 4, 7, 2, oc, 1); rr(c, 8.5, -32, 4, 7, 2, oc, 1); }
   if (o.acc === 'Flower clip') { [[0, 0], [2.2, 1.5], [-2.2, 1.5], [1.4, -2], [-1.4, -2]].forEach(([dx, dy]) => circ(c, 6 + dx, -37 + dy, 1.6, '#F7A8C4', 0)); circ(c, 6, -36.5, 1, '#F2C14E', 0); }
@@ -663,7 +663,7 @@ function figure(c, o, cx, cy, sp) {
   inHead(() => {
     if (sp) { ears(c, sp, F); critterHead(c, o, sp, F); }
     else {
-      circ(c, 0, -30, 9.5, skin, 1.3); hairFront(c, o.hair, hair, 0, 0); face(c);
+      circ(c, 0, -30, 9.5, skin, 1.3); hairFront(c, o.hair, hair, 0, 0); c.save(); c.translate((o.look || 0) * 2, 0); face(c); c.restore();
       if (o.age === 'Elder') { line(c, [-7, -27.6], [-5.4, -27], 'rgba(59,47,69,.4)', .7); line(c, [7, -27.6], [5.4, -27], 'rgba(59,47,69,.4)', .7); line(c, [-5.2, -32.6], [-2.2, -32.2], shade(hair, .9), 1.1); line(c, [5.2, -32.6], [2.2, -32.2], shade(hair, .9), 1.1); }
     }
     const hatted = T.hat || o.acc === 'Cap';
@@ -743,6 +743,7 @@ function critterHead(c, o, sp, F) {
   else if (sp.boxy) rr(c, -9.8, -39.4, 19.6, 18.6, 7.5, base, 1.3);
   else if (sp.frog) { [-5.2, 5.2].forEach(x => circ(c, x, -37.2, 4.3, base, 1.2)); ell(c, 0, -29.2, 10.6, 8.8, base, 1.3); [-5.2, 5.2].forEach(x => { circ(c, x, -37.4, 2.9, WH, .8); ell(c, x, -37.2, 1.5, 2, '#3B2F45', 0); circ(c, x + .5, -38, .6, WH, 0); }); }
   else ell(c, 0, hy, 10, 9.4, base, 1.3);
+  if (o.look) { c.save(); c.translate(o.look * 2, 0); } // the face turns to one side (-1 left, 1 right), the head stays
   // markings
   if (sp.faceWhite) { circ(c, -3.6, -29.4, 5.2, WH, 0); circ(c, 3.6, -29.4, 5.2, WH, 0); ell(c, 0, -25.6, 6.2, 3.8, WH, 0); }
   if (sp.discs) [-4.2, 4.2].forEach(x => circ(c, x, -29.6, 5, F.lt, .8));
@@ -771,6 +772,7 @@ function critterHead(c, o, sp, F) {
   }
   if (sp.teeth) rr(c, -1.1, -24.6, 2.2, 1.9, .5, WH, .6);
   if (sp.whisk) [-1, 1].forEach(s => { line(c, [s * 6.4, -26.8], [s * 11.6, -27.8], 'rgba(59,47,69,.45)', .6); line(c, [s * 6.4, -25.6], [s * 11.6, -24.8], 'rgba(59,47,69,.45)', .6); });
+  if (o.look) c.restore();
 }
 function critter(c, o, cx, cy) { const sp = SPECIES[o.species] || SPECIES.cat; figure(c, o, cx, cy, sp); }
 

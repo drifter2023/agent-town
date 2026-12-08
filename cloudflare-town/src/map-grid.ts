@@ -1,4 +1,5 @@
 import type { TownPlan, ZoneDef } from './types.ts';
+import { findSpots, type Spot } from './spots.ts';
 
 // Tile vocabulary aligned with maps/scripts/tile-names.js (append only: plans store tile indexes)
 export const TILE_NAMES = [
@@ -15,6 +16,7 @@ const SOLID_TILES = tiles('water', 'lake', 'shallow', 'deep', 'wall');
 const FAST_TILES = tiles('sidewalk', 'plaza', 'path', 'path-x', 'gravel', 'boardwalk', 'bridge', 'bridge-y', 'walk', 'stone', 'stairs', 'stairs-x', 'lane', 'promenade', 'track', 'track-x');
 const ROAD_TILES = tiles('road-x', 'road-y', 'crosswalk', 'crosswalk-y', 'junction', 'manhole', 'tarmac');
 const RAIL_TILES = tiles('rail-x', 'xing', 'rail-y', 'xing-y', 'rail-ne', 'rail-nw', 'rail-z');
+const PLANK_TILES = tiles('boardwalk', 'bridge', 'bridge-y'), WET_TILES = tiles('water', 'lake', 'shallow', 'deep');
 const OPAQUE_TILES = tiles('rock', 'rockp', 'forest', 'forestp', 'f-sakura', 'f-maple', 'f-bamboo', 'f-cedar');
 
 function decodeRle(rle: number[], out: Uint8Array): void {
@@ -42,6 +44,8 @@ export class TownGrid {
   readonly lotWalkable: Uint8Array;
   readonly lotCost: Uint8Array;
   readonly zones: ZoneDef[];
+  /** Places to stand, per zone in the order of the plan (spots.ts). */
+  readonly spots: Spot[][];
 
   constructor(plan: TownPlan) {
     this.cols = plan.cols;
@@ -113,6 +117,25 @@ export class TownGrid {
         this.lotCost[li] = ok > 0 ? Math.round(sum / ok) + (plan.solidRle ? (this.lotScale * this.lotScale - ok) * 3 : 0) : 255;
       }
     }
+
+    const ground = new Uint8Array(n), wet = (i: number) => i >= 0 && i < n && WET_TILES.has(this.tile[i]);
+    for (let i = 0; i < n; i++) if (this.walkable[i] && !ROAD_TILES.has(this.tile[i]) && !RAIL_TILES.has(this.tile[i])) ground[i] = PLANK_TILES.has(this.tile[i]) ? 2 : wet(i + 1) || wet(i - 1) || wet(i + this.cols) || wet(i - this.cols) ? 3 : 1;
+    this.spots = findSpots(plan, this.cols, this.rows, ground);
+  }
+
+  /**
+   * Where in a zone somebody stands: at what they came for (`want`, the most important first), in view, and away from the others.
+   * `taken` are the tiles where others stand or are on their way to. The same question always gets the same answer.
+   */
+  spotFor(zone: ZoneDef, want: string[], taken: Array<[number, number]>, luck: (i: number) => number): Spot {
+    const all = this.spots[this.zones.indexOf(zone)] ?? []; let best: Spot | null = null, top = -1e9;
+    all.forEach((s, i) => {
+      const k = want.findIndex(t => s.tags.includes(t)); let v = (k < 0 ? 0 : 12 - 2 * Math.min(k, 4)) + (s.open ? 3 : 0) + luck(i) * 5;
+      for (const [x, y] of taken) { const d = Math.max(Math.abs(s.x - x), Math.abs(s.y - y)); v -= d < 1 ? 60 : d < 2 ? 12 : d < 3 ? 3 : 0; }
+      if (v > top) { top = v; best = s; }
+    });
+    if (best) return best;
+    const [x, y] = this.zoneWalkableSpot(zone); return { x, y, tags: [], face: 0, open: true };
   }
 
   /** Buildings cannot be walked through, and neither can pockets of ground that no street leads to. */
@@ -159,7 +182,7 @@ export class TownGrid {
     return this.inBounds(x, y) && this.walkable[y * this.cols + x] === 1;
   }
 
-  /** Pick a walkable anchor tile near the center of a zone. */
+  /** The walkable tile nearest to the middle of a zone. People stand at `spotFor` instead. */
   zoneWalkableSpot(zone: ZoneDef, jitter = 0): [number, number] {
     const cx = Math.floor((zone.x + zone.w / 2) * this.lotScale);
     const cy = Math.floor((zone.y + zone.h / 2) * this.lotScale);

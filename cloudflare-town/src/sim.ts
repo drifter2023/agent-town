@@ -1,6 +1,6 @@
 import type { Bond, JournalEntry, Mood, Resident, ResidentFact, ResidentState, ResidentView, Talk, TownEvent, TownPlan, TownSnapshot, WeatherKind, ZoneDef } from './types.ts';
 import { TownGrid } from './map-grid.ts';
-import { POSTS, START_BOND, START_BONDS, clamp, compat, dayOf, diaryOf, dutyTask, dutyZoneLabel, eventsOf, helloOf, isOpenAt, lifeDay, moodOf, pairKey, placeOf, pullOf, rnd, seedOf, thoughtOf, tierOf, trimLines, turnsOf, weatherAt, weatherNews } from './life.ts';
+import { POSTS, START_BOND, START_BONDS, WEATHER, clamp, compat, dayOf, diaryOf, dutyTask, dutyZoneLabel, eventsOf, helloOf, isAre, isOpenAt, lifeDay, moodOf, pairKey, placeOf, pullOf, rnd, seedOf, spotTags, thoughtOf, tierOf, trimLines, turnsOf, weatherAt, weatherNews, type Moment } from './life.ts';
 
 /** The one and only pace of a town: 1 game minute = 1 real second, so a game day lasts 24 real minutes. Not configurable. */
 export const REAL_MS_PER_GAME_MINUTE = 1000;
@@ -10,6 +10,9 @@ export const HELLO_TICKS = 5, LINE_TICKS = 3; // how long the greeting and each 
 export const lineAt = (t: Talk, i: number): number => t.start + (i ? HELLO_TICKS + (i - 1) * LINE_TICKS : 0);
 export const talkEnd = (t: Talk): number => lineAt(t, t.lines.length);
 const JOURNAL_CAP = 600, FACT_CAP = 24, FACT_LIFE = 3 * 1440;
+const NEWS_DAYS = 4, JOB_NEWS_DAYS = 3; // who works where is news for three days. After that everybody knows
+const MEET = 2, MEET_MAX = 26, SAME_PLACE = 22, STEPS = 4; // people talk within two tiles of each other; they walk up to 26 for it, half each, at 4 tiles a minute; within 22 they notice who else is in the same place
+export const AI_THOUGHT_LIFE = 120; // minutes for which a thought of the AI mind stays, unless they fall asleep
 
 export interface SimState {
   v: number;
@@ -68,7 +71,7 @@ function startBonds(ids: string[]): Record<string, number> {
 
 export function createInitialState(plan: TownPlan, grid: TownGrid): SimState {
   const residents: Resident[] = RESIDENT_SEEDS.map((s, idx) => {
-    const { home, work, from, to } = resolvePost(s.id, idx, plan), [x, y] = grid.zoneWalkableSpot(home, idx), coins = 40 + idx * 5;
+    const { home, work, from, to } = resolvePost(s.id, idx, plan), { x, y } = grid.spotFor(home, ['door'], [], i => rnd(seedOf(s.id), i)), coins = 40 + idx * 5;
     return {
       id: s.id, name: s.name, species: s.species, role: s.role, color: s.color, x, y,
       targetZoneId: null, path: [], homeZoneId: home.id, workZoneId: work.id, workFrom: from, workTo: to, wakeMin: s.wake, bedMin: s.bed, coins,
@@ -115,6 +118,7 @@ export function reviveState(raw: unknown, plan: TownPlan, grid?: TownGrid): SimS
   };
 }
 
+const together = (a: Resident, b: Resident): boolean => a.targetZoneId !== null && a.targetZoneId === b.targetZoneId && !a.path.length && !b.path.length;
 export function isSleeping(r: Resident, tick: number): boolean {
   const m = tick % 1440;
   return m >= r.bedMin || m < r.wakeMin;
@@ -183,13 +187,26 @@ function arrive(r: Resident, dest: ZoneDef, s: Scene): void {
 function writeDiary(r: Resident, s: Scene): void {
   const day = lifeDay(s.state.tick);
   if (r.diary.some(d => d.day === day)) return;
-  const byId = new Map(s.state.residents.map(q => [q.id, q.name]));
-  r.diary = [...r.diary, diaryOf(r, day, { weather: s.weather, names: ids => ids.map(i => byId.get(i)!).filter(Boolean), label: id => s.zones.get(id)?.label ?? '' })].slice(-7);
+  r.diary = [...r.diary, diaryOf(r, day, { weather: s.weather, label: id => s.zones.get(id)?.label ?? '', moment: bestMoment(r, s.state, s.zones) })].slice(-7);
   s.state.diaryRev++;
 }
 
+/** The best exchange of somebody's day: rather with a friend, rather news, rather something that was not said every day. Null after a day without words. */
+export function bestMoment(r: Resident, state: SimState, zones: Map<string, ZoneDef>): Moment | null {
+  const day = lifeDay(state.tick), name = (id: string) => state.residents.find(q => q.id === id)?.name ?? ''; let best: JournalEntry | null = null, top = -1;
+  for (const e of state.journal) {
+    if (!e.lines || e.lines.length < 3 || !e.ids.includes(r.id) || lifeDay(e.tick) !== day) continue;
+    const other = e.ids.find(i => i !== r.id)!, v = (state.bonds[pairKey(r.id, other)] ?? 0) / 60 + (e.src === 'ai' ? 1.5 : 0) + (e.kind === 'gossip' ? 0.7 : 0) - (e.text.includes(WEATHER) ? 1 : 0) + rnd(seedOf(r.id), e.tick, 12) * 0.8;
+    if (v > top) { top = v; best = e; }
+  }
+  if (!best) return null;
+  const k = best.kind === 'gossip' ? 2 : 1, l = best.lines!, say = (q: { id: string; text: string }) => ({ name: name(q.id), text: q.text });
+  return { news: best.kind === 'gossip', withName: name(best.ids.find(i => i !== r.id)!), at: best.zoneId ? zones.get(best.zoneId)?.label ?? '' : '', first: say(l[k]), second: say(l[k + 1] ?? l[k]), event: r.today.event };
+}
+
 const THINK_EVERY = 75;
-function think(r: Resident, s: Scene): void {
+function think(r: Resident, s: Scene, awoke = false): void {
+  if (!awoke && r.thought.src === 'ai' && s.state.tick - r.thought.tick < AI_THOUGHT_LIFE) return; // it was paid for: let somebody read it
   const best = friendsOf(r, s.state)[0], zone = r.targetZoneId ? s.zones.get(r.targetZoneId) ?? null : null;
   r.thought = { text: thoughtOf({ tick: s.state.tick, r, zone, weather: s.weather, mood: moodIn(r, s.state, s.weather, s.zones), friend: best ? s.state.residents.find(q => q.id === best.id)!.name : null }), tick: s.state.tick, src: 'routine' };
 }
@@ -201,7 +218,7 @@ export function moodIn(r: Resident, state: SimState, weather: WeatherKind, zones
   const st = residentState(r, state.tick), z = r.targetZoneId ? zones.get(r.targetZoneId) : null;
   return moodOf(r, {
     tick: state.tick, weather, working: st === 'work', asleep: st === 'asleep', outdoors: st === 'walk' || !!z && st === 'out' && !placeOf(z).indoor,
-    friendNear: state.residents.some(o => o !== r && Math.abs(o.x - r.x) <= 5 && Math.abs(o.y - r.y) <= 5 && (state.bonds[pairKey(r.id, o.id)] ?? 0) >= 35 && !o.activity.startsWith('Sleeping')),
+    friendNear: state.residents.some(o => o !== r && (together(o, r) || Math.abs(o.x - r.x) <= 5 && Math.abs(o.y - r.y) <= 5) && (state.bonds[pairKey(r.id, o.id)] ?? 0) >= 35 && !o.activity.startsWith('Sleeping')),
   });
 }
 
@@ -238,17 +255,47 @@ function mealPlace(r: Resident, s: Scene): ZoneDef {
   return best;
 }
 
+/**
+ * The steps that bring two people within two tiles of each other, or null if they cannot get there. Whoever is walking comes over to
+ * the one who is standing, and two of a kind meet halfway. Nobody leaves the place they say they are at, and nobody ends up straight
+ * behind the other one, where the viewer would see only one of them.
+ */
+export function meetingWay(a: Resident, b: Resident, s: Pick<Scene, 'state' | 'grid' | 'zones'>): [Array<[number, number]>, Array<[number, number]>] | null {
+  type P = [number, number];
+  const L = s.grid.lotScale, way = a.x === b.x && a.y === b.y ? [] : s.grid.findPath(a.x, a.y, b.x, b.y), n = way.length; if (n > MEET_MAX || !n && (a.x !== b.x || a.y !== b.y)) return null;
+  const full: P[] = [[a.x, a.y], ...way], side = (p: P, q: P) => Math.abs((p[0] - p[1]) - (q[0] - q[1])), far = (p: P, q: P) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]);
+  const may = (r: Resident, [x, y]: P): boolean => {
+    if (!s.grid.isWalkable(x, y) || s.state.residents.some(o => o !== a && o !== b && !o.path.length && o.x === x && o.y === y)) return false;
+    const z = r.path.length ? null : s.zones.get(r.targetZoneId ?? r.homeZoneId); return !z || x >= z.x * L && y >= z.y * L && x < (z.x + z.w) * L && y < (z.y + z.h) * L;
+  };
+  const gap = Math.min(n, MEET), ideal = !a.path.length === !b.path.length ? (n - gap) / 2 : a.path.length ? n - gap : 0; let at = -1, cost = 1e9;
+  for (let i = 0; i <= n - gap; i++) { if (Math.max(i, n - gap - i) > HELLO_TICKS * STEPS - 5) continue; const c = Math.abs(i - ideal) + 2 * Math.max(0, 1 - side(full[i], full[i + gap])); if (c < cost && (i === 0 || may(a, full[i])) && (i === n - gap || may(b, full[i + gap]))) { cost = c; at = i; } }
+  if (at < 0) return null;
+  const wa = full.slice(1, at + 1), wb = full.slice(at + gap, n).reverse(), pa = full[at], pb = full[at + gap];
+  if (side(pa, pb) < 1) for (const [r, w, p, q] of [[a, wa, pa, pb], [b, wb, pb, pa]] as Array<[Resident, P[], P, P]>) { // one step to the side
+    const to = ([[1, 0], [0, -1], [-1, 0], [0, 1]] as P[]).map(([x, y]): P => [p[0] + x, p[1] + y]).find(t => far(t, q) > 0 && far(t, q) <= MEET && side(t, q) > 0 && may(r, t)); if (to) { w.push(to); break; }
+  }
+  return [wa, wb];
+}
+
 function startTalk(a: Resident, b: Resident, s: Scene): void {
-  const { state } = s, tick = state.tick, key = pairKey(a.id, b.id);
-  const fact = [...a.facts].reverse().find(f => f.about !== b.id && !b.facts.some(q => q.id === f.id)) ?? null; // the freshest first
+  const { state } = s, tick = state.tick, key = pairKey(a.id, b.id), ways = meetingWay(a, b, s); if (!ways) return; // a wall or the river is between them
+  const today = dayOf(tick), stale = (f: ResidentFact) => today - (f.id.startsWith('ev-') ? Number(f.id.split('-')[1]) : 1) > (f.id.startsWith('seed-') ? JOB_NEWS_DAYS - 1 : NEWS_DAYS);
+  const fact = [...a.facts].reverse().find(f => f.about !== b.id && !stale(f) && !b.facts.some(q => q.id === f.id || q.text === f.text)) ?? null; // the freshest first, and never what they have heard before
   const about = friendsOf(a, state).find(f => f.id !== b.id && (state.bonds[pairKey(b.id, f.id)] ?? 0) >= 25);
-  const clean = fact ? fact.text.replace(/^Someone mentioned: /, '') : null;
-  const t = turnsOf(a, b, { tick, weather: s.weather, fact: clean, event: s.event ?? eventsOf(dayOf(tick), s.plan, seedOf(s.plan.slug)).find(e => tick < e.from) ?? null, tier: tierOf(state.bonds[key] ?? START_BOND), about: about ? state.residents.find(r => r.id === about.id)!.name : null, mood: moodIn(a, state, s.weather, s.zones) });
+  const clean = fact ? fact.text.replace(/^Someone mentioned: /, '') : null, at = (r: Resident) => !r.path.length && r.targetZoneId === s.event?.zoneId;
+  const t = turnsOf(a, b, { tick, weather: s.weather, fact: clean, event: s.event ?? eventsOf(dayOf(tick), s.plan, seedOf(s.plan.slug)).find(e => tick < e.from) ?? null, there: !!s.event && at(a) && at(b), sky: mayTalkWeather(state), tier: tierOf(state.bonds[key] ?? START_BOND), about: about ? state.residents.find(r => r.id === about.id)!.name : null, mood: moodIn(a, state, s.weather, s.zones) });
   const talk: Talk = { id: ++state.talkSeq, a: a.id, b: b.id, zoneId: s.grid.zoneIdx[a.y * s.grid.cols + a.x] >= 0 ? s.plan.zones[s.grid.zoneIdx[a.y * s.grid.cols + a.x]].id : null, start: tick, topic: t.topic, fact, lines: [{ id: a.id, text: helloOf(a, tick) }, ...t.lines], src: 'routine' };
   state.talks.push(talk); state.chats[key] = tick; a.lastTalk = b.lastTalk = tick;
   const until = talkEnd(talk);
-  a.talk = { withId: b.id, untilTick: until }; b.talk = { withId: a.id, untilTick: until };
+  a.talk = { withId: b.id, untilTick: until, ...(ways[0].length ? { way: ways[0] } : {}) }; b.talk = { withId: a.id, untilTick: until, ...(ways[1].length ? { way: ways[1] } : {}) };
   a.bubble = { text: talk.lines[0].text, untilTick: tick + HELLO_TICKS };
+}
+/** The weather comes up in one chat out of five at the most. */
+function mayTalkWeather(state: SimState): boolean {
+  if (state.talks.some(t => t.topic === WEATHER)) return false;
+  let n = 0; for (let i = state.journal.length - 1; i >= 0 && n < 5; i--) if (state.journal[i].kind === 'chat') { n++; if (state.journal[i].text.includes(WEATHER)) return false; }
+  return true;
 }
 /** Moves every conversation on by a minute, and writes it down when it is over. */
 function runTalks(s: Scene): void {
@@ -258,10 +305,11 @@ function runTalks(s: Scene): void {
     const end = talkEnd(t), line = t.lines.find((_, i) => i > 0 && lineAt(t, i) === state.tick);
     if (state.tick < end) {
       if (line) byId.get(line.id)!.bubble = { text: line.text, untilTick: state.tick + LINE_TICKS };
-      a.talk = { withId: b.id, untilTick: end }; b.talk = { withId: a.id, untilTick: end };
+      a.talk = { ...a.talk, withId: b.id, untilTick: end }; b.talk = { ...b.talk, withId: a.id, untilTick: end };
       return true;
     }
     a.talk = b.talk = null;
+    for (const r of [a, b]) if (r.path.length && Math.abs(r.path[0][0] - r.x) + Math.abs(r.path[0][1] - r.y) !== 1) { const to = r.path[r.path.length - 1], on = s.grid.findPath(r.x, r.y, ...to); r.path = on.length ? on : [to]; } // on with the walk, from here
     const key = pairKey(a.id, b.id), v = state.bonds[key] ?? START_BOND;
     state.bonds[key] = clamp(v + 4 * compat(a.leanings, b.leanings) * (1 - v / 100), 0, 100); // the closer they are, the slower it grows
     if (tierOf(state.bonds[key]) !== tierOf(v)) log('event', [a.id, b.id], `${a.name} and ${b.name} are now ${tierOf(state.bonds[key]) === 'Friend' ? 'friends' : 'close friends'}.`);
@@ -293,7 +341,7 @@ export function stepSimulation(state: SimState, plan: TownPlan, grid: TownGrid):
   if (minOfDay === 330) log('event', [], `Morning breaks over ${plan.shortName}.`);
   if (minOfDay === 1080) log('event', [], `The streetlights are on in ${plan.shortName}.`);
   if (weather !== before) { log('event', [], weatherNews(weather, plan.shortName)); for (const r of state.residents) r.nextPick = Math.min(r.nextPick, tick); } // think again
-  for (const e of events) if (tick === e.from) { log('event', [], e.off ? `The ${e.name.toLowerCase()} is called off because of the rain.` : e.text, e.zoneId); if (!e.off) for (const r of state.residents) r.nextPick = Math.min(r.nextPick, tick + 1 + seedOf(r.id) % 5 + 5); }
+  for (const e of events) if (tick === e.from) { log('event', [], e.off ? `The ${e.name.toLowerCase()} ${isAre(e.name)} called off because of the rain.` : e.text, e.zoneId); if (!e.off) for (const r of state.residents) r.nextPick = Math.min(r.nextPick, tick + 1 + seedOf(r.id) % 5 + 5); }
   if (minOfDay === 300) {
     for (const k in state.bonds) state.bonds[k] = Math.max(START_BOND, state.bonds[k] - (state.bonds[k] - START_BOND) * (tick - (state.chats[k] ?? -9999) > 1440 ? 0.09 : 0.03)); // friendships fade slowly, and faster without a chat
     for (const r of state.residents) r.coins -= Math.round(r.coins * 0.12 * (1.2 - r.leanings.thrifty)); // rent and bills
@@ -312,11 +360,16 @@ export function stepSimulation(state: SimState, plan: TownPlan, grid: TownGrid):
     r.needs.social = clamp(r.needs.social - (sleeping || asleep ? 0.02 : 0.08 + 0.06 * r.leanings.social), 0, 100);
     r.needs.fun = clamp(r.needs.fun - (sleeping || asleep ? 0.02 : 0.1), 0, 100);
 
-    if (r.talk) continue; // nobody walks off in the middle of a sentence
+    if (r.talk) { // nobody walks off in the middle of a sentence. They only come closer
+      const way = r.talk.way; if (!way?.length) continue;
+      for (const [x, y] of way.splice(0, STEPS)) { r.x = x; r.y = y; r.trail.push([x, y]); }
+      if (!way.length) delete r.talk.way;
+      continue;
+    }
 
     // 2. Move along current path (up to 4 tiles per game minute -> crisp commute across 240x168)
     if (r.path.length > 0) {
-      const steps = Math.min(4, r.path.length);
+      const steps = Math.min(STEPS, r.path.length);
       for (let k = 0; k < steps; k++) { const next = r.path.shift()!; r.x = next[0]; r.y = next[1]; r.trail.push([r.x, r.y]); }
       if (r.path.length === 0 && r.targetZoneId) { const dest = zones.get(r.targetZoneId); if (dest) arrive(r, dest, s); }
       continue;
@@ -334,7 +387,7 @@ export function stepSimulation(state: SimState, plan: TownPlan, grid: TownGrid):
       r.activity = `Resting at ${zones.get(r.homeZoneId)?.label || 'home'}`;
       log('activity', [r.id], `${r.name} woke up.`, r.homeZoneId);
       if (r.needs.hunger < 70) eat(r, '', 0, s, r.homeZoneId);
-      r.nextPick = tick + 20 + Math.floor(rnd(seedOf(r.id), tick) * 40); think(r, s);
+      r.nextPick = tick + 20 + Math.floor(rnd(seedOf(r.id), tick) * 40); think(r, s, true);
     } else if (r.needs.hunger < 34) {
       want = mealPlace(r, s);
       if (want.id === r.targetZoneId) { const p = placeOf(want); if (want.id === r.homeZoneId) eat(r, want.label, 0, s, want.id); else if (p.food && r.coins >= p.price) eat(r, want.label, p.price, s, want.id); want = undefined; }
@@ -343,10 +396,11 @@ export function stepSimulation(state: SimState, plan: TownPlan, grid: TownGrid):
       r.dutyZoneId = duty.id; want = duty;
       if (r.targetZoneId === duty.id) {
         if (tick % 15 === 0) r.coins += r.leanings.ambitious > 0.6 ? 3 : 2;
-        if (tick % 60 === i) r.activity = `${dutyTask(r.id, r.role, duty, tick)} at ${duty.label}`;
+        r.activity = `${dutyTask(r.id, r.role, duty, tick)} at ${duty.label}`; // also for somebody who was here before work began
       }
     } else if (tick >= r.nextPick) {
-      r.dutyZoneId = null;
+      const atDuty = r.dutyZoneId !== null && r.targetZoneId === r.dutyZoneId; r.dutyZoneId = null;
+      if (atDuty) r.activity = `Finishing up at ${zones.get(r.targetZoneId!)!.label}`;
       want = choose(r, s);
       want ??= hour >= 19 || rnd(seedOf(r.id), tick, 9) < 0.35 ? zones.get(r.homeZoneId) : undefined;
       r.nextPick = tick + 40 + Math.floor(50 * rnd(seedOf(r.id), tick, 10)) + Math.round(20 * (1 - r.leanings.adventurous));
@@ -354,7 +408,9 @@ export function stepSimulation(state: SimState, plan: TownPlan, grid: TownGrid):
     }
 
     if (want && want.id !== r.targetZoneId) {
-      const [gx, gy] = grid.zoneWalkableSpot(want, tick + i), path = grid.findPath(r.x, r.y, gx, gy);
+      const dest = want, home = dest.id === r.homeZoneId, working = !home && atWorkHours(r, tick) && (dest.id === r.workZoneId || dest.id === r.dutyZoneId), on = event && !event.off && event.zoneId === dest.id ? event : null;
+      const taken = state.residents.filter(o => o !== r).map((o): [number, number] => (o.path.length ? o.path[o.path.length - 1] : [o.x, o.y]));
+      const spot = grid.spotFor(dest, spotTags(r, dest, { working, event: on, home }), taken, k => rnd(seedOf(r.id), seedOf(dest.id), dayOf(tick), k)), path = grid.findPath(r.x, r.y, spot.x, spot.y);
       r.targetZoneId = want.id; r.path = path;
       r.activity = `Walking to ${want.label || 'an empty lot'}`;
       if (!path.length) arrive(r, want, s); // already standing there
@@ -371,7 +427,8 @@ export function stepSimulation(state: SimState, plan: TownPlan, grid: TownGrid):
     for (let j = i + 1; j < state.residents.length; j++) {
       const b = state.residents[j]; if ((tick + i + j) % 7 !== 0 || a.talk || b.talk) continue;
       if (a.activity.startsWith('Sleeping') || b.activity.startsWith('Sleeping') || isSleeping(a, tick) || isSleeping(b, tick)) continue;
-      if (Math.hypot(a.x - b.x, a.y - b.y) > 7 || !grid.canSee(a.x, a.y, b.x, b.y, a.sight, isNight)) continue;
+      const here = together(a, b); // in the same park or shop street they find each other, wherever they stand in it
+      if (Math.hypot(a.x - b.x, a.y - b.y) > (here ? SAME_PLACE : 7) || !grid.canSee(a.x, a.y, b.x, b.y, here ? SAME_PLACE : a.sight, isNight && !here)) continue;
       const key = pairKey(a.id, b.id), v = state.bonds[key] ?? START_BOND, soc = (a.leanings.social + b.leanings.social) / 2;
       if (tick % 35 === 0 && !a.path.length && !b.path.length) state.bonds[key] = clamp(v + 0.25 * compat(a.leanings, b.leanings) * (1 - v / 100), 0, 100); // simply being in the same place
       if (tick - (state.chats[key] ?? -9999) < 240 - 100 * soc - 0.6 * v) continue; // close, outgoing pairs talk again sooner
@@ -383,28 +440,35 @@ export function stepSimulation(state: SimState, plan: TownPlan, grid: TownGrid):
   return added;
 }
 
-export function viewResidents(state: SimState, plan: TownPlan): ResidentView[] {
+/** Which way somebody looks on the screen while they stand: at the other one in a talk, at their work, or at the viewer. */
+function faceOf(r: Resident, other: Resident | null, zones: Map<string, ZoneDef>, grid?: TownGrid): -1 | 0 | 1 {
+  if (other) return (Math.sign((other.x - other.y) - (r.x - r.y)) || (r.id < other.id ? -1 : 1)) as -1 | 1;
+  const z = !r.path.length && r.targetZoneId ? zones.get(r.targetZoneId) : null;
+  return (z && grid?.spots[grid.zones.indexOf(z)]?.find(q => q.x === r.x && q.y === r.y)?.face) || 0;
+}
+
+export function viewResidents(state: SimState, plan: TownPlan, grid?: TownGrid): ResidentView[] {
   const zones = new Map(plan.zones.map(z => [z.id, z])), weather = weatherAt(state.tick, seedOf(plan.slug)).kind;
   return state.residents.map(r => {
-    const st = residentState(r, state.tick), other = st === 'talk' ? state.residents.find(o => o.id === r.talk!.withId) : null, heard = r.facts.filter(f => f.depth > 0), z = r.targetZoneId ? zones.get(r.targetZoneId) : null;
+    const st = residentState(r, state.tick), other = st === 'talk' ? state.residents.find(o => o.id === r.talk!.withId) : null, heard = r.facts.filter(f => f.depth > 0 && !(f.id.startsWith('seed-') && dayOf(state.tick) > JOB_NEWS_DAYS)), z = r.targetZoneId ? zones.get(r.targetZoneId) : null;
     return {
       id: r.id, name: r.name, species: r.species, role: r.role, color: r.color, x: r.x, y: r.y, trail: r.trail, state: st,
       activity: other ? `Talking with ${other.name}` : r.activity,
       homeZoneId: r.homeZoneId, workZoneId: r.workZoneId, workFrom: r.workFrom, workTo: r.workTo, coins: r.coins,
       needs: { hunger: Math.round(r.needs.hunger), energy: Math.round(r.needs.energy), social: Math.round(r.needs.social), fun: Math.round(r.needs.fun) },
       bubble: r.bubble, facts: r.facts.length, heard: heard.length ? heard[heard.length - 1].text : null,
-      mood: moodIn(r, state, weather, zones), thought: st === 'asleep' ? '' : r.thought.text, mind: state.tick - r.lastAiTick < 180 ? 'ai' : 'routine', friends: friendsOf(r, state).slice(0, 3),
-      sheltered: weather === 'rain' && st === 'out' && !!z && placeOf(z).indoor, withId: other ? other.id : null,
+      mood: moodIn(r, state, weather, zones), thought: st === 'asleep' ? '' : r.thought.text, mind: st === 'asleep' ? 'routine' : r.thought.src, friends: friendsOf(r, state).slice(0, 3),
+      sheltered: weather === 'rain' && st === 'out' && !!z && placeOf(z).indoor, withId: other ? other.id : null, face: faceOf(r, other ?? null, zones, grid),
     };
   });
 }
 export const diariesOf = (state: SimState) => Object.fromEntries(state.residents.map(r => [r.id, r.diary]));
 
-export function buildSnapshot(state: SimState, plan: TownPlan): TownSnapshot {
+export function buildSnapshot(state: SimState, plan: TownPlan, grid?: TownGrid): TownSnapshot {
   const { day, timeStr } = formatTime(state.tick);
   return {
     slug: plan.slug, name: plan.name, tick: state.tick, day, timeStr, realMsPerGameMinute: REAL_MS_PER_GAME_MINUTE,
     weather: weatherAt(state.tick, seedOf(plan.slug)), event: eventShown(state.tick, plan),
-    residents: viewResidents(state, plan), diaries: diariesOf(state), journal: state.journal,
+    residents: viewResidents(state, plan, grid), diaries: diariesOf(state), journal: state.journal,
   };
 }

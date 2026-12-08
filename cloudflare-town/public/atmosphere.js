@@ -1,6 +1,7 @@
 // Light and weather over the finished map. Nothing here touches the raster cache: the town is drawn once, by day, and these passes go on top.
 //   Atmosphere.collect(W, TownLens) -> { windows: [{ o, q: [[x, y] x 4] }], lamps: [{ o, x, y, gx, gy, r, tint }] }   in world pixels, hidden ones left out
 //   Atmosphere.night(ctx, view, lights, isLit)  after the night tint: pools of lamp light, lit windows, bulbs
+//   Atmosphere.dayTint(minute, kind) -> [[color, alpha, blend], ...]         sunrise, sunset and night: the colour of the light at this minute
 //   Atmosphere.weather(ctx, view, kind, now)    rain, petals and coastal sun, in screen space but moving with the map
 // view = { z, vw, vh, x0, y0, x1, y1 (world pixels in sight), sx(wx), sy(wy), style: 'cartoon' | 'clean' | 'pixel', glow: 0..1, night: 0..1, still: no motion }
 const Atmosphere = (() => {
@@ -99,6 +100,42 @@ function night(ctx, v, lights, isLit) {
   ctx.fill(); ctx.restore(); return n;
 }
 
+// ---------- the light of the hour ----------
+// Two layers: one multiplied with the map (the colour of the light itself: shadows go violet, walls go gold) and one laid over it (the haze).
+// [minute, light r g b, how much of it, haze r g b, how much of it, night]
+const SUN = [
+  [270, 150, 150, 205, 0.0, 120, 110, 170, 0.0, 1],       // 4:30 the night as it is
+  [300, 176, 150, 206, 0.35, 120, 96, 150, 0.04, 0.92],    // 5:00 violet
+  [325, 236, 160, 186, 0.55, 240, 128, 150, 0.10, 0.6],    // 5:25 rose
+  [345, 255, 186, 150, 0.60, 255, 158, 118, 0.13, 0.3],    // 5:45 the sun comes up
+  [365, 255, 216, 158, 0.50, 255, 202, 120, 0.10, 0.08],   // 6:05 gold
+  [390, 255, 240, 210, 0.0, 255, 226, 160, 0.0, 0],        // 6:30 day
+  [990, 255, 236, 196, 0.0, 255, 214, 130, 0.0, 0],        // 16:30 day
+  [1020, 255, 220, 158, 0.50, 255, 204, 112, 0.08, 0],     // 17:00 golden hour
+  [1050, 255, 194, 128, 0.62, 255, 164, 84, 0.12, 0.02],   // 17:30 orange
+  [1074, 250, 160, 142, 0.64, 248, 122, 108, 0.14, 0.1],   // 17:54 rose
+  [1094, 208, 140, 172, 0.58, 206, 98, 138, 0.11, 0.28],   // 18:14 dusk
+  [1110, 170, 136, 192, 0.45, 140, 92, 156, 0.07, 0.46],   // 18:30 blue hour
+  [1170, 150, 150, 205, 0.0, 120, 110, 170, 0.0, 1],       // 19:30 night
+];
+const CLEAR = { rain: 0.25, overcast: 0.45, breeze: 0.95, sunny: 1, sakura: 1 }; // how much of the sun comes through the clouds
+function sunAt(minute) {
+  const m = ((minute % 1440) + 1440) % 1440, n = SUN.length; if (m <= SUN[0][0] || m >= SUN[n - 1][0]) return SUN[0];
+  let i = 1; while (SUN[i][0] < m) i++; const a = SUN[i - 1], b = SUN[i], f = (m - a[0]) / (b[0] - a[0]); return a.map((v, k) => v + (b[k] - v) * f);
+}
+/** 0 by day, 1 at night. */
+const nightAt = minute => sunAt(minute)[9];
+function dayTint(minute, kind) {
+  const s = sunAt(minute), k = CLEAR[kind] ?? 1, rgb = i => `rgb(${Math.round(s[i])},${Math.round(s[i + 1])},${Math.round(s[i + 2])})`, out = [];
+  if (s[4] * k > 0.004) out.push([rgb(1), +(s[4] * k).toFixed(3), 'multiply']);
+  if (s[8] * k > 0.004) out.push([rgb(5), +(s[8] * k).toFixed(3), 'source-over']);
+  if (s[9] > 0.004) out.push(['rgb(24,30,78)', +(0.5 * s[9]).toFixed(3), 'source-over']);
+  return out;
+}
+function light(ctx, v, minute, kind) {
+  ctx.save(); for (const [color, alpha, blend] of dayTint(minute, kind)) { ctx.globalCompositeOperation = blend; ctx.globalAlpha = alpha; ctx.fillStyle = color; ctx.fillRect(0, 0, v.vw, v.vh); } ctx.restore();
+}
+
 // ---------- weather ----------
 const h1 = (i, s) => { const n = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return n - Math.floor(n); }, mod = (a, n) => ((a % n) + n) % n;
 const TINT = { rain: ['96,112,140', 0.2], overcast: ['122,132,150', 0.13], breeze: ['190,232,255', 0.05], sunny: ['255,214,130', 0.08], sakura: ['255,196,214', 0.07] };
@@ -122,6 +159,6 @@ function weather(ctx, v, kind, now) {
   ctx.restore();
 }
 function clampN(v, a, b) { return Math.max(a, Math.min(b, v)); }
-return { collect, night, weather };
+return { collect, night, weather, light, dayTint, nightAt };
 })();
 if (typeof window !== 'undefined') window.Atmosphere = Atmosphere;

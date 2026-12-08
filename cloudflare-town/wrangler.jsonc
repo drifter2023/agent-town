@@ -8,7 +8,8 @@
     "binding": "ASSETS"
   },
   // Workers AI gives the residents words of their own now and then (src/llm.ts). No key needed; without it they live by routine.
-  // Optional vars: "AI_MODEL" (another Workers AI text model, or "off") and "AI_DAILY_CALLS" (default "1000").
+  // Optional vars: "AI_MODEL" (another Workers AI text model, or "off"), "AI_DAILY_CALLS" (default "1200"; the limit of
+  // 9,000 neurons a day, below Cloudflare's free 10,000, is in src/llm.ts) and "TOWNS" ("second,third": more towns than DEFAULT_TOWN. Any other name is a 404).
   "ai": { "binding": "AI" },
   "vars": {
     "DEFAULT_TOWN": "kamakura"
