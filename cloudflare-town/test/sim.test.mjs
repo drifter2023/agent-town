@@ -364,11 +364,11 @@ console.log(`[10/${STEPS}] AI mind in the Durable Object: never blocks, never ov
 // 11. The page: view controls only, and a tooltip for everything on the Kamakura map
 const pub = f => fs.readFileSync(new URL('../public/' + f, import.meta.url), 'utf8'), page = pub('index.html'), app = pub('app.js');
 const controls = [...page.matchAll(/<(button|input|select|textarea|form)\b([^>]*)>/g)].map(m => [m[1], (m[2].match(/id="([^"]+)"/) || m[2].match(/data-style="([^"]+)"/) || [])[1]]);
-const allowed = ['freeCam', 'tabTown', 'tabWho', 'more', 'chaseStop', 'openRoster', 'openBook', 'watchBtn', 'awayClose', 'zoomOut', 'zoomIn', 'zoomFit', 'labelsBtn', 'gridBtn', 'cartoon', 'clean', 'pixel', 'hidePanels'];
+const allowed = ['freeCam', 'tabTown', 'tabWho', 'more', 'chaseStop', 'openRoster', 'openBook', 'watchBtn', 'awayClose', 'zoomOut', 'zoomIn', 'zoomFit', 'labelsBtn', 'gridBtn', 'cartoon', 'clean', 'pixel', 'langBtn', 'hidePanels'];
 assert.deepEqual(controls.map(c => c[1]).sort(), allowed.sort());
 assert.ok(controls.every(c => c[0] === 'button'));
 assert.ok(!/method:\s*['"](POST|PUT|PATCH|DELETE)/i.test(app) && !/whisper|wish|\/tick|\/talk/i.test(app + page));
-{ const line = pub('line.js'), extra = pub('stage.js') + pub('movers.js') + pub('director.js') + pub('away.js'), sends = [app, line, extra].flatMap(f => [...f.matchAll(/\.send\(([^)]*)\)/g)].map(m => m[1])); assert.deepEqual(sends, ['PING']); assert.match(line, /PING = '\{"type":"ping"\}'/); assert.ok(!/method:|fetch\(/.test(line + extra) && !/new [\w.]*WebSocket/.test(app + extra), 'one line to the town, and it only listens'); }
+{ const line = pub('line.js'), extra = pub('i18n.js') + pub('stage.js') + pub('movers.js') + pub('director.js') + pub('away.js'), sends = [app, line, extra].flatMap(f => [...f.matchAll(/\.send\(([^)]*)\)/g)].map(m => m[1])); assert.deepEqual(sends, ['PING']); assert.match(line, /PING = '\{"type":"ping"\}'/); assert.ok(!/method:|fetch\(/.test(line + extra) && !/new [\w.]*WebSocket/.test(app + extra), 'one line to the town, and it only listens'); }
 const hoverClasses = ['drag', 'on-person', 'over'], css = pub('styles.css');
 assert.deepEqual([...css.matchAll(/#map\.([\w-]+)\{/g)].map(m => m[1]).sort(), hoverClasses);
 const panels = css.replace(/#map\.[\w-]+\{[^}]*\}/g, '');
@@ -667,6 +667,36 @@ assert.ok(viewResidents(sim, DEFAULT_PLAN).every(r => r.activity && r.state));
   assert.ok(card && card.elapsedLabel === '8 hours passed');
   assert.ok(card.highlights.length >= 3 && card.highlights.length <= 5);
   assert.equal(card.closer.length, 1); assert.equal(card.closer[0].names, 'Mei & Hana');
-  console.log(`[12/${STEPS}] Deploy 2: Enoden & JR trains (${dayMoving}/1140 day min, max gap ${maxGap}s), Auto-Director scoring & framing, 400-day Chronicle (${fullDays.map(([d, r]) => `d${d}:${r.length}`).join(', ')}, pruned <= 50), and While-you-were-away card`);
+
+  // i18n: English / Chinese / Japanese parity across OBSERVER_STR, TownLens, TownI18n, Movers, Director, and Away
+  vm.runInContext(pub('i18n.js') + '\nwindow.TownI18n = TownI18n; window.OBSERVER_STR = OBSERVER_STR;', sandbox);
+  const I18n = sandbox.TownI18n, ObStr = sandbox.OBSERVER_STR;
+  const holes = s => (String(s).match(/\{\w+\}/g) || []).sort().join(',');
+  for (const tbl of [ObStr, Lens.STR, I18n.UI]) {
+    const enKeys = Object.keys(tbl.en).sort();
+    for (const lg of ['zh', 'ja']) {
+      assert.deepEqual(Object.keys(tbl[lg]).sort(), enKeys, `matching keys for ${lg}`);
+      for (const k of enKeys) assert.equal(holes(tbl[lg][k]), holes(tbl.en[k]), `matching placeholders for ${lg}.${k}`);
+    }
+  }
+  assert.equal(I18n.next('en'), 'zh'); assert.equal(I18n.next('zh'), 'ja'); assert.equal(I18n.next('ja'), 'en');
+  assert.equal(I18n.detect({ getItem: () => null }, 'ja-JP', ''), 'ja');
+  assert.equal(I18n.detect({ getItem: () => null }, 'zh-CN', ''), 'zh');
+  assert.equal(I18n.detect({ getItem: () => 'ja' }, 'en-US', ''), 'ja');
+  assert.equal(I18n.detect({ getItem: () => 'zh' }, 'en-US', '?lang=ja'), 'ja');
+  for (const z of DEFAULT_PLAN.zones) {
+    assert.ok(I18n.place('zh', z.label) !== z.label && I18n.place('ja', z.label) !== z.label, `zone "${z.label}" has zh and ja names`);
+  }
+  for (const lg of ['zh', 'ja']) {
+    const descs = W.OBJ.filter(o => !o.skip).map(o => Lens.describe(o, { lang: lg, minute: 720, time: m => I18n.time(lg, m), place: () => I18n.place(lg, 'Kamakura') }));
+    assert.ok(descs.every(d => d.name && d.type && d.category && d.status));
+    const jpSample = Lens.describe(W.OBJ.find(o => Lens.keyOf(o) === 'k:buddha'), { lang: 'ja', minute: 720, time: m => I18n.time('ja', m), place: () => '鎌倉' });
+    assert.equal(jpSample.name, '鎌倉大仏');
+  }
+  assert.equal(Aw.formatElapsed(120, 'zh'), '已过去 2 小时');
+  assert.equal(Aw.formatElapsed(120, 'ja'), '2時間が経過');
+  assert.match(I18n.activity('zh', 'Walking to Kamakura Station'), /镰仓站/);
+  assert.match(I18n.activity('ja', 'Walking to Kamakura Station'), /鎌倉駅/);
+  console.log(`[12/${STEPS}] Deploy 2: Enoden & JR trains (${dayMoving}/1140 day min, max gap ${maxGap}s), Auto-Director scoring & framing, 400-day Chronicle (${fullDays.map(([d, r]) => `d${d}:${r.length}`).join(', ')}, pruned <= 50), While-you-were-away card, and EN/中文/日本語 i18n`);
 }
 console.log('ALL CLOUDFLARE-TOWN TESTS PASSED');

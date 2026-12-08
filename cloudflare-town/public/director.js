@@ -54,7 +54,11 @@ function framePoints(points, view) {
  *         > resident in a scenic place (30–42) > any awake resident (14–26) > night landmark (5)
  */
 function scoreMoments(snap) {
-  const { tick, residents = [], journal = [], event = null, trains = [], zones = [], spotOf, iso, isHidden, areaAt } = snap;
+  const { tick, residents = [], journal = [], event = null, trains = [], zones = [], spotOf, iso, isHidden, areaAt, i18n } = snap;
+  const T = i18n && i18n.t ? i18n.t : null;
+  const P = i18n && i18n.place ? i18n.place : (s => s);
+  const E = i18n && i18n.eventName ? i18n.eventName : (s => s);
+  const A = i18n && i18n.activity ? i18n.activity : (s => s);
   const byId = new Map(residents.map(r => [r.id, r]));
   const zoneById = new Map(zones.map(z => [z.id, z]));
   const awake = residents.filter(r => r.state !== 'asleep');
@@ -97,10 +101,12 @@ function scoreMoments(snap) {
           kind: 'event',
           score: 85 + Math.min(5, here.length - 3),
           targetKey: 'event:' + event.id,
+          eventName: event.name,
+          zoneLabel: ez.label,
           people: ids,
           isTalk: false,
           holdMs: 18_000,
-          caption: `${event.name} at ${ez.label} · ${here.length} residents`,
+          caption: T ? T('app.dir.event', { name: E(event.name), place: P(ez.label), n: here.length }) : `${event.name} at ${ez.label} · ${here.length} residents`,
           resolve: cur => {
             const pts = ids.map(id => cur.byId.get(id)).filter(Boolean).map(r => cur.iso(...cur.spotOf(r)));
             return pts.length ? pts : [cur.iso((ez.x + ez.w / 2) * L, (ez.y + ez.h / 2) * L)];
@@ -121,7 +127,7 @@ function scoreMoments(snap) {
     seenPairs.add(pair);
     const isAi = a.talkSrc === 'ai' || b.talkSrc === 'ai';
     const place = areaAt ? areaAt(a.x, a.y) : '';
-    const where = place ? ` at ${place}` : '';
+    const where = place ? (T ? T('app.dir.at', { place: P(place) }) : ` at ${place}`) : '';
     out.push({
       kind: isAi ? 'ai-talk' : 'talk',
       score: isAi ? 75 : 60,
@@ -131,7 +137,7 @@ function scoreMoments(snap) {
       isTalk: true,
       isAi,
       holdMs: 16_000,
-      caption: isAi ? `${a.name} & ${b.name} chatting (AI)${where}` : `${a.name} & ${b.name} talking${where}`,
+      caption: T ? T(isAi ? 'app.dir.aiTalk' : 'app.dir.talk', { a: a.name, b: b.name, where }) : (isAi ? `${a.name} & ${b.name} chatting (AI)${where}` : `${a.name} & ${b.name} talking${where}`),
       resolve: cur => [a.id, b.id].map(id => cur.byId.get(id)).filter(Boolean).map(r => cur.iso(...cur.spotOf(r))),
     });
   }
@@ -140,15 +146,20 @@ function scoreMoments(snap) {
   for (const tr of trains) {
     if ((tr.state === 'stopped' || tr.state === 'arriving') && tr.station) {
       const verb = tr.state === 'stopped' ? 'stopped' : 'arriving';
+      const trName = T ? T(tr.kind === 'enoden' ? 'app.tr.enoden' : 'app.tr.jr') : tr.name;
       out.push({
         kind: 'train',
         score: tr.state === 'stopped' ? 49 : 47,
         targetKey: 'train:' + tr.runKey + ':' + tr.station,
         trainId: tr.id,
+        trainKind: tr.kind,
+        trainState: tr.state,
+        trainStation: tr.station,
+        trainName: tr.name,
         people: [],
         isTalk: false,
         holdMs: 13_000,
-        caption: `${tr.name} ${verb} at ${tr.station}`,
+        caption: T ? T(tr.state === 'stopped' ? 'app.dir.trainStop' : 'app.dir.trainArr', { train: trName, station: P(tr.station) }) : `${tr.name} ${verb} at ${tr.station}`,
         resolve: cur => {
           const live = (cur.trains || []).find(q => q.id === tr.id);
           return live ? [cur.iso(live.cx, live.cy)] : [cur.iso(tr.cx, tr.cy)];
@@ -174,7 +185,7 @@ function scoreMoments(snap) {
       people: [r.id],
       isTalk: false,
       holdMs: 15_000,
-      caption: `${r.name} · ${r.activity}`,
+      caption: T ? T('app.dir.res', { name: r.name, act: A(r.activity) }) : `${r.name} · ${r.activity}`,
       resolve: cur => {
         const live = cur.byId.get(r.id);
         return live ? [cur.iso(...cur.spotOf(live))] : [posOf(r)];
@@ -192,10 +203,11 @@ function scoreMoments(snap) {
         kind: 'night',
         score: 5,
         targetKey: 'night:' + z.id,
+        zoneLabel: z.label,
         people: [],
         isTalk: false,
         holdMs: 18_000,
-        caption: `Quiet night at ${z.label}`,
+        caption: T ? T('app.dir.night', { place: P(z.label) }) : `Quiet night at ${z.label}`,
         resolve: cur => [cur.iso((z.x + z.w / 2) * L, (z.y + z.h / 2) * L)],
       });
     });
@@ -304,15 +316,30 @@ function create(opts = {}) {
     const byId = new Map((snap.residents || []).map(r => [r.id, r]));
     const pts = current.resolve({ byId, spotOf: snap.spotOf, iso: snap.iso, trains: snap.trains || [] });
     if (!pts || !pts.length) return null;
-    // Keep caption fresh if resident activity changed or talk upgraded to AI
+    // Keep caption fresh if resident activity changed, talk upgraded to AI, or language changed
+    const T = snap.i18n && snap.i18n.t ? snap.i18n.t : null;
+    const P = snap.i18n && snap.i18n.place ? snap.i18n.place : (s => s);
+    const E = snap.i18n && snap.i18n.eventName ? snap.i18n.eventName : (s => s);
+    const A = snap.i18n && snap.i18n.activity ? snap.i18n.activity : (s => s);
     if (current.kind === 'resident' || current.kind === 'scenic') {
       const r = byId.get(current.people[0]);
-      if (r) current.caption = `${r.name} · ${r.activity}`;
+      if (r) current.caption = T ? T('app.dir.res', { name: r.name, act: A(r.activity) }) : `${r.name} · ${r.activity}`;
+    } else if (current.kind === 'night' && current.zoneLabel) {
+      current.caption = T ? T('app.dir.night', { place: P(current.zoneLabel) }) : `Quiet night at ${current.zoneLabel}`;
+    } else if (current.kind === 'event' && current.eventName) {
+      current.caption = T ? T('app.dir.event', { name: E(current.eventName), place: P(current.zoneLabel), n: current.people.length }) : `${current.eventName} at ${current.zoneLabel} · ${current.people.length} residents`;
+    } else if (current.kind === 'train' && current.trainStation) {
+      const trName = T ? T(current.trainKind === 'enoden' ? 'app.tr.enoden' : 'app.tr.jr') : current.trainName;
+      current.caption = T ? T(current.trainState === 'stopped' ? 'app.dir.trainStop' : 'app.dir.trainArr', { train: trName, station: P(current.trainStation) }) : `${current.trainName} ${current.trainState} at ${current.trainStation}`;
     } else if (current.isTalk && current.pair) {
       const a = byId.get(current.pair[0]), b = byId.get(current.pair[1]);
-      if (a && b && (a.talkSrc === 'ai' || b.talkSrc === 'ai') && !current.isAi) {
-        current.isAi = true;
-        current.caption = current.caption.replace(' talking', ' chatting (AI)');
+      if (a && b) {
+        if (a.talkSrc === 'ai' || b.talkSrc === 'ai') current.isAi = true;
+        const place = snap.areaAt ? snap.areaAt(a.x, a.y) : '';
+        const where = place ? (T ? T('app.dir.at', { place: P(place) }) : ` at ${place}`) : '';
+        current.caption = T
+          ? T(current.isAi ? 'app.dir.aiTalk' : 'app.dir.talk', { a: a.name, b: b.name, where })
+          : (current.isAi ? `${a.name} & ${b.name} chatting (AI)${where}` : `${a.name} & ${b.name} talking${where}`);
       }
     }
     const target = framePoints(pts, view);

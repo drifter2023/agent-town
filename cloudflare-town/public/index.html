@@ -56,10 +56,10 @@
   <section class="sheet away" id="awayCard" aria-labelledby="awayTitle" hidden>
     <div class="away-head">
       <div>
-        <h2 id="awayTitle">While you were away</h2>
+        <h2 id="awayTitle" data-i18n="app.awayTitle">While you were away</h2>
         <p class="away-sub" id="awayElapsed"></p>
       </div>
-      <button type="button" id="awayClose" class="away-close" aria-label="Dismiss">&times;</button>
+      <button type="button" id="awayClose" class="away-close" data-i18n-aria="app.awayDismiss" aria-label="Dismiss">&times;</button>
     </div>
     <ul class="away-list" id="awayList"></ul>
     <div class="away-closer" id="awayCloser" hidden></div>
@@ -81,7 +81,7 @@
         <button type="button" id="openBook" aria-pressed="false" data-i18n="ob.history">History</button>
       </div>
       <div class="set watch-set">
-        <button type="button" id="watchBtn" aria-pressed="true" title="Auto-Director: automatically follow lively moments in town">Watch for me</button>
+        <button type="button" id="watchBtn" aria-pressed="true" data-i18n="app.watch" data-i18n-title="app.watchTitle" title="Auto-Director: automatically follow lively moments in town">Watch for me</button>
       </div>
       <div class="set">
         <button type="button" id="zoomOut" class="sq" data-i18n-aria="ob.zoomOut" aria-label="Zoom out">&minus;</button>
@@ -90,13 +90,16 @@
         <button type="button" id="zoomFit" data-i18n="ob.fit">Whole town</button>
       </div>
       <div class="set" id="lookSet" role="group" data-i18n-aria="ob.look" aria-label="Look">
-        <button type="button" id="labelsBtn" aria-pressed="true">Labels</button>
-        <button type="button" id="gridBtn" aria-pressed="false">Grid</button>
+        <button type="button" id="labelsBtn" aria-pressed="true" data-i18n="ob.labels">Labels</button>
+        <button type="button" id="gridBtn" aria-pressed="false" data-i18n="app.grid">Grid</button>
       </div>
-      <div class="set" role="group" aria-label="Drawing style">
-        <button type="button" data-style="cartoon" aria-pressed="false">Cartoon</button>
-        <button type="button" data-style="clean" aria-pressed="false">Clean</button>
-        <button type="button" data-style="pixel" aria-pressed="false">8-bit</button>
+      <div class="set" role="group" data-i18n-aria="app.styleAria" aria-label="Drawing style">
+        <button type="button" data-style="cartoon" aria-pressed="false" data-i18n="app.style.cartoon">Cartoon</button>
+        <button type="button" data-style="clean" aria-pressed="false" data-i18n="app.style.clean">Clean</button>
+        <button type="button" data-style="pixel" aria-pressed="false" data-i18n="app.style.pixel">8-bit</button>
+      </div>
+      <div class="set lang-set">
+        <button type="button" id="langBtn" data-i18n-title="app.langTitle" aria-label="Language">文A EN</button>
       </div>
       <div class="set wide-only">
         <button type="button" id="hidePanels" aria-pressed="false" data-i18n="ob.hide" data-i18n-title="ob.hideTitle">Hide panels</button>
@@ -107,9 +110,10 @@
 
 <div class="tip" id="tip" role="tooltip" hidden></div>
 
-<div class="loading" id="loading">Opening the town…</div>
+<div class="loading" id="loading" data-i18n="app.loading">Opening the town…</div>
 <script src="/engine.js"></script>
 <script src="/observer.js"></script>
+<script src="/i18n.js"></script>
 <script src="/atmosphere.js"></script>
 <script src="/line.js"></script>
 <script src="/stage.js"></script>

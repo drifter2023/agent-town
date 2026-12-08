@@ -32,10 +32,20 @@ function writeSeen(slug, tick, store) {
   }
 }
 
-function formatElapsed(deltaTicks) {
+function formatElapsed(deltaTicks, lang) {
   const mins = Math.max(0, Math.floor(deltaTicks));
   const days = Math.floor(mins / 1440);
   const hours = Math.floor((mins % 1440) / 60);
+  if (lang === 'zh') {
+    if (days >= 1) return hours >= 2 && days === 1 ? '已过去 1 天 2 小时以上'.replace('2', String(hours)) : `已过去 ${days} 天`;
+    if (hours >= 1) return `已过去 ${hours} 小时`;
+    return `已过去 ${Math.max(1, mins)} 分钟`;
+  }
+  if (lang === 'ja') {
+    if (days >= 1) return hours >= 2 && days === 1 ? `1日と${hours}時間が経過` : `${days}日が経過`;
+    if (hours >= 1) return `${hours}時間が経過`;
+    return `${Math.max(1, mins)}分が経過`;
+  }
   if (days >= 2) return `${days} days passed`;
   if (days === 1) return hours >= 2 ? `1 day, ${hours} hours passed` : '1 day passed';
   if (hours >= 2) return `${hours} hours passed`;
@@ -112,7 +122,7 @@ function summarize(entries, prevTick, nowTick, opts = {}) {
 
   return {
     deltaTicks: delta,
-    elapsedLabel: formatElapsed(delta),
+    elapsedLabel: formatElapsed(delta, opts.lang),
     highlights: chosen,
     closer,
   };

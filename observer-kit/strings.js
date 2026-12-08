@@ -1,4 +1,4 @@
-// Observer interface strings, English and Simplified Chinese. Keys start with "ob." so an app can merge them into its own table.
+// Observer interface strings: English, Simplified Chinese, and Japanese. Keys start with "ob." so an app can merge them into its own table.
 const OBSERVER_STR = {
   en: {
     'ob.live': 'Live', 'ob.offline': 'Reconnecting', 'ob.rate': '1 town minute = 1 real second', 'ob.rateTitle': 'The town keeps its own time. It cannot be paused, sped up or skipped.',
@@ -29,5 +29,20 @@ const OBSERVER_STR = {
     'ob.st.asleep': '睡觉', 'ob.st.home': '在家', 'ob.st.work': '工作', 'ob.st.walk': '走路', 'ob.st.talk': '聊天', 'ob.st.out': '外出',
     'ob.view': '视角', 'ob.zoomIn': '放大', 'ob.zoomOut': '缩小', 'ob.fit': '全镇', 'ob.labels': '地名', 'ob.pixel': '像素风', 'ob.look': '外观', 'ob.lang': '语言',
     'ob.hide': '隐藏面板', 'ob.show': '显示面板', 'ob.hideTitle': '隐藏或显示面板（H）',
+  },
+  ja: {
+    'ob.live': 'ライブ', 'ob.offline': '再接続中', 'ob.rate': '街の1分 = 現実の1秒', 'ob.rateTitle': '街には独自の時間があります。一時停止・早送り・スキップはできません。',
+    'ob.mapAria': 'ライブタウンマップ。ドラッグで移動、スクロールで拡大縮小、矢印キーで視点移動。建物や物にカーソルを合わせると様子がわかります。',
+    'ob.dayAria': '一日の時刻', 'ob.miniAria': 'ミニマップ。クリックまたはドラッグで視点を移動します。',
+    'ob.residents': '住民', 'ob.pick': '見守る住民を選ぶ', 'ob.free': 'フリーカメラ', 'ob.freeOn': '自由に眺めています',
+    'ob.followRow': '{name}を見守る', 'ob.unfollowRow': '{name}の追尾をやめる', 'ob.following': '{name}を見守り中', 'ob.stop': '追尾をやめる', 'ob.again': 'また見守る',
+    'ob.history': '記録', 'ob.town': '街の記録', 'ob.bookTabs': '誰の記録を見るか', 'ob.now': 'いま', 'ob.mind': '考えていること', 'ob.before': 'これまでの出来事', 'ob.where': '現在地', 'ob.mood': '気分', 'ob.purse': '所持金', 'ob.friends': '友だち', 'ob.noFriends': 'まだいません', 'ob.brain': '思考',
+    'ob.mind.ai': 'AI思考', 'ob.mind.routine': '日常', 'ob.mindTitle.ai': '街と一緒に動く言語モデルが紡いだ言葉です。外から話しかけることはできません。', 'ob.mindTitle.routine': '言語モデルではなく、住民自身の日常ルーチンによる言葉です。', 'ob.said': '{n}件',
+    'ob.f.aria': '絞り込み', 'ob.f.all': 'すべて', 'ob.f.day': '日常', 'ob.f.talk': '会話', 'ob.f.news': 'ニュース',
+    'ob.today': '今日・{n}日目', 'ob.day': '{n}日目', 'ob.diary': '日記', 'ob.more': 'さらに前を見る', 'ob.none': 'まだ記録はありません。街が始まったばかりです。',
+    'ob.tally': '仕事中 {work}人・外出 {out}人・在宅 {home}人',
+    'ob.st.asleep': '就寝中', 'ob.st.home': '在宅', 'ob.st.work': '仕事中', 'ob.st.walk': '移動中', 'ob.st.talk': '会話中', 'ob.st.out': '外出中',
+    'ob.view': '表示', 'ob.zoomIn': '拡大', 'ob.zoomOut': '縮小', 'ob.fit': '街全体', 'ob.labels': '地名', 'ob.pixel': '8ビット', 'ob.look': '見た目', 'ob.lang': '言語',
+    'ob.hide': 'パネルを隠す', 'ob.show': 'パネルを表示', 'ob.hideTitle': 'パネルの表示切替 (H)',
   },
 };

@@ -5,7 +5,7 @@
   --sheet:#FFFFFF; --well:#F2F0F6; --ink:#2C2338; --soft:#665C75; --edge:#3B2F45; --rule:#E3DEEA;
   --gold:#F2C14E; --gold-soft:#FFF1CC; --on:#23825A; --busy:#B4531C; --off:#7A7187; --live:#D9423A; --link:#5A3FB5; --sky:#BFD9E6;
   --bar:#23825A; --low:#C2502F; --r:12px; --gap:12px; --wl:316px; --wr:340px;
-  --display:Fredoka,'Noto Sans SC','Trebuchet MS',system-ui,sans-serif; --body:Inter,'Noto Sans SC',system-ui,-apple-system,sans-serif;
+  --display:Fredoka,'Noto Sans SC','Noto Sans JP','Trebuchet MS',system-ui,sans-serif; --body:Inter,'Noto Sans SC','Noto Sans JP',system-ui,-apple-system,sans-serif;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --sheet:#211B2C; --well:#2E263C; --ink:#F3EEFA; --soft:#B5ABC6; --edge:#0E0A15; --rule:#3B3249;
@@ -181,8 +181,10 @@ h2{font:600 17px/1.2 var(--display)}
 @media (prefers-reduced-motion:reduce){.live i{animation:none}}
 
 .loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--sky);color:var(--ink);font:600 18px/1.3 var(--display);z-index:9;padding:20px;text-align:center}
-.bar button{padding:0 9px}
+.bar button{padding:0 7px;font-size:12.5px}
+.set + .set{margin-left:3px;padding-left:3px}
 .pct{width:36px}
+@media (max-width:1520px){.pct{display:none}}
 #watchBtn[aria-pressed="true"]{background:var(--gold);color:#2C2338}
 .director-cap{display:flex;align-items:center;gap:8px;padding:6px 13px;background:rgba(44,35,56,.92);color:#FFFDF8;border-color:var(--edge);max-width:min(560px,100%);font-size:13px;line-height:1.25}
 .director-dot{width:8px;height:8px;border-radius:50%;background:var(--gold);flex:none;animation:beat 2.2s steps(2,jump-none) infinite}

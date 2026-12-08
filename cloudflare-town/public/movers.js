@@ -292,23 +292,34 @@ function create(plan) {
     return active;
   }
 
-  function tooltip(tr, place) {
-    const status = tr.state === 'stopped' && tr.station
-      ? `Stopped at ${tr.station}`
-      : tr.state === 'arriving' && tr.station
-        ? `Arriving at ${tr.station} · bound for ${tr.dest}`
-        : `Bound for ${tr.dest}`;
+  function tooltip(tr, place, i18n) {
+    const T = i18n && i18n.t ? i18n.t : null;
+    const P = i18n && i18n.place ? i18n.place : (s => s);
+    const stName = tr.station ? P(tr.station) : '';
+    const destName = P(tr.dest);
+    const nextName = tr.nextStation ? P(tr.nextStation) : '';
+    const status = T
+      ? (tr.state === 'stopped' && stName
+        ? T('app.tr.stopped', { station: stName })
+        : tr.state === 'arriving' && stName
+          ? T('app.tr.arriving', { station: stName, dest: destName })
+          : T('app.tr.bound', { dest: destName }))
+      : (tr.state === 'stopped' && tr.station
+        ? `Stopped at ${tr.station}`
+        : tr.state === 'arriving' && tr.station
+          ? `Arriving at ${tr.station} · bound for ${tr.dest}`
+          : `Bound for ${tr.dest}`);
     const note = [
-      tr.state === 'moving' && tr.nextStation ? `Next stop: ${tr.nextStation}` : '',
-      `In service 5:00 AM – 12:00 AM · every ${tr.headway} min`,
+      tr.state === 'moving' && nextName ? (T ? T('app.tr.next', { station: nextName }) : `Next stop: ${tr.nextStation}`) : '',
+      T ? T('app.tr.sched', { n: tr.headway }) : `In service 5:00 AM – 12:00 AM · every ${tr.headway} min`,
     ].filter(Boolean).join('\n');
     return {
       key: 'k:train/' + tr.kind,
       building: false,
-      name: tr.name,
-      type: tr.type,
-      category: 'Transport',
-      place: tr.station || place || 'Railway',
+      name: T ? T(tr.kind === 'enoden' ? 'app.tr.enoden' : 'app.tr.jr') : tr.name,
+      type: T ? T(tr.kind === 'enoden' ? 'app.tr.local' : 'app.tr.express') : tr.type,
+      category: T ? T('app.tr.cat') : 'Transport',
+      place: stName || place || P('Railway'),
       tone: tr.state === 'stopped' ? 'busy' : 'on',
       status,
       peopleLabel: '',

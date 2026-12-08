@@ -10,24 +10,31 @@ const AWAY_MIN_TICKS = (() => { const q = Number(PARAMS.get('awayThreshold')); r
 const API = '/api/town/' + SLUG;
 const Engine = window.AgentTownEngine;
 const cv = $('map'), ctx = cv.getContext('2d'), mini = $('mini'), mctx = mini.getContext('2d');
-const t = (k, v) => String(OBSERVER_STR.en[k] || k).replace(/\{(\w+)\}/g, (m, n) => (v && v[n] != null ? v[n] : m));
+let lang = TownI18n.detect();
+TownI18n.ensureFont(lang);
+document.documentElement.lang = TownI18n.HTML_LANG[lang] || 'en';
+const t = (k, v) => TownI18n.t(lang, k, v);
+const trPlace = s => TownI18n.place(lang, s);
+const trAct = s => TownI18n.activity(lang, s);
+const i18nCtx = { t, place: trPlace, eventName: s => TownI18n.eventName(lang, s), activity: trAct };
 const pref = { get(k, d) { try { return localStorage.getItem('atlive-' + k) || d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('atlive-' + k, v); } catch { /* private window */ } } };
 const opt = { style: ['cartoon', 'clean', 'pixel'].includes(pref.get('style')) ? pref.get('style') : 'pixel', labels: pref.get('labels', '1') === '1', grid: pref.get('grid', '0') === '1' };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const iso = (x, y) => [(x - y) * 32, (x + y) * 16 - (W.elev ? W.elev(x, y) : 0)]; // a spot on the ground, hills and bridges included, in world pixels
 
 // ---------- the town, as last heard from the server ----------
+$('loading').textContent = t('app.loading');
 let plan, town = null; // { tick, residents, journal }
 try {
   const r = await fetch(API + '/plan'); if (!r.ok) throw new Error('the server answered ' + r.status);
   plan = await r.json();
-} catch (e) { $('loading').textContent = /404/.test(e.message) ? 'There is no town called “' + SLUG + '”.' : 'The town could not be opened: ' + e.message + '. Reload the page to try again.'; return; }
+} catch (e) { $('loading').textContent = /404/.test(e.message) ? t('app.noTown', { slug: SLUG }) : t('app.loadErr', { msg: e.message }); return; }
 Engine.setOutlines(opt.style !== 'clean');
 const hasRails = !!(plan.railLines && plan.railLines.length);
 const W = Engine.createWorld(plan, { noStaticResidents: true, noStaticTrains: hasRails });
 const movers = Movers.create(plan);
 const name = plan.shortName || plan.name || SLUG;
-$('townName').textContent = name; document.title = name + ' · Agent Town';
+$('townName').textContent = trPlace(name); document.title = t('app.title', { town: trPlace(name) });
 
 const seen = new Map(); // resident id -> { x, y: where it is drawn, way: tiles still to walk, t0, face: -1 left, 0, 1 right, look: the three ways to draw it }
 const WALK_MS = 1050; // a minute's walk is drawn over the second until the next update arrives
@@ -264,6 +271,7 @@ const directorSnap = trains => ({
   iso,
   isHidden: r => { const v = seen.get(r.id); return v ? hidden(r, v) : r.state === 'asleep'; },
   areaAt,
+  i18n: i18nCtx,
 });
 let lastFrame = 0;
 function moveCam(now) {
@@ -345,10 +353,11 @@ function drawLabels(placed) { // names of places, where no resident's name or wo
   if (f && f.sx != null) placed.push([f.sx - 30, f.sy - 50 * cam.z, 60, 90 * cam.z]); // never cover the one being followed
   for (const l of LABELS) {
     if (cam.z < l.min) continue; const q = toScreen(...iso(l.x, l.y)); if (q[0] < -80 || q[1] < -20 || q[0] > vw + 80 || q[1] > vh + 20) continue;
-    if (!l.plain) { pill(l.text, q[0], q[1], 'rgba(44,35,56,.84)', '#FFFFFF', cam.z >= 0.4 ? 12 : 11, true, placed); continue; }
-    ctx.font = `600 ${l.pri ? 12 : 15}px ${FD}`; const w = ctx.measureText(l.text).width + 8, b = [q[0] - w / 2, q[1] - 10, w, 20];
+    const label = trPlace(l.text);
+    if (!l.plain) { pill(label, q[0], q[1], 'rgba(44,35,56,.84)', '#FFFFFF', cam.z >= 0.4 ? 12 : 11, true, placed); continue; }
+    ctx.font = `600 ${l.pri ? 12 : 15}px ${FD}`; const w = ctx.measureText(label).width + 8, b = [q[0] - w / 2, q[1] - 10, w, 20];
     if (placed.some(p => b[0] < p[0] + p[2] + 4 && p[0] < b[0] + w + 4 && b[1] < p[1] + p[3] + 3 && p[1] < b[1] + 23)) continue; placed.push(b);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(255,253,246,.92)'; ctx.strokeText(l.text, q[0], q[1]); ctx.fillStyle = '#3B2F45'; ctx.fillText(l.text, q[0], q[1]);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(255,253,246,.92)'; ctx.strokeText(label, q[0], q[1]); ctx.fillStyle = '#3B2F45'; ctx.fillText(label, q[0], q[1]);
   }
 }
 function wrap(s, n) { const out = []; let line = ''; for (const w of s.split(' ')) { if (line && (line + ' ' + w).length > n) { out.push(line); line = w; } else line = line ? line + ' ' + w : w; } if (line) out.push(line); if (out.length > 4) { out.length = 4; out[3] += '…'; } return out; }
@@ -407,7 +416,7 @@ function layTags(tags, fid) {
     if (t.x < bounds.l - 6 || t.x > bounds.r + 6 || t.y + t.body < bounds.t || t.y > bounds.b) continue; // under a panel: no words from nobody
     const { r } = t, me = r.id === fid, says = r.bubble && !t.inn && cam.z >= 0.35; if (!t.inn && cam.z >= 0.28) walls.push({ x: t.x - 11 * cam.z, y: t.y, w: 22 * cam.z, h: t.body * 0.8, of: 'n:' + r.id }); // nobody's face is written over
     if (cam.z < 0.28 && !me) continue;
-    const text = t.inn ? `${r.name} is inside: ${low(r.activity)}` : r.name, size = me ? 12 : 10.5; ctx.font = `${me ? 600 : 500} ${size}px ${FD}`; const id = 'n:' + r.id;
+    const text = t.inn ? TownI18n.t(lang, 'app.inside', { name: r.name, act: lang === 'en' ? low(r.activity) : trAct(r.activity) }) : r.name, size = me ? 12 : 10.5; ctx.font = `${me ? 600 : 500} ${size}px ${FD}`; const id = 'n:' + r.id;
     words.set(id, { text, size, me }); items.push({ id, kind: 'name', x: t.x, y: t.y, w: Math.ceil(ctx.measureText(text).width) + 14, h: size + 8, body: t.body, pri: me ? 0 : says ? 1 : 4, must: me });
     if (!says) continue; const lines = wrap(r.bubble.text, 28); ctx.font = `500 12px ${FB}`; let bw = 0; for (const l of lines) bw = Math.max(bw, ctx.measureText(l).width);
     words.set('b:' + r.id, { lines, x: t.x, y: t.y }); items.push({ id: 'b:' + r.id, kind: 'bubble', x: t.x, y: t.y - 4 - size - 8, w: Math.ceil(bw) + 16, h: lines.length * 15 + 9, body: t.body + 4 + size + 8, pri: me ? 2 : r.id === other ? 2.5 : 3, must: me || r.id === other });
@@ -537,14 +546,14 @@ function draw(now) {
 
 // ---------- what the observer interface reads ----------
 const low = s => s.charAt(0).toLowerCase() + s.slice(1), up = s => s.charAt(0).toUpperCase() + s.slice(1);
-const time = m => { m = ((m % 1440) + 1440) % 1440; const h = Math.floor(m / 60); return `${((h + 11) % 12) + 1}:${String(Math.floor(m % 60)).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+const time = m => TownI18n.time(lang, m);
 const dayOf = tick => Math.floor(tick / 1440) + 1, GROUP = { activity: 'day', gossip: 'talk', chat: 'talk', event: 'news' };
-const person = r => ({ name: r.name, act: low(r.activity), still: r.state !== 'walk' }), byId = id => town.residents.find(r => r.id === id);
-const whereIs = r => (atHome(r) ? zoneById.get(r.homeZoneId).label : areaAt(r.x, r.y));
+const person = r => ({ name: r.name, act: lang === 'en' ? low(r.activity) : trAct(r.activity), still: r.state !== 'walk' }), byId = id => town.residents.find(r => r.id === id);
+const whereIs = r => trPlace(atHome(r) ? zoneById.get(r.homeZoneId).label : areaAt(r.x, r.y));
 const lens = () => ({
-  lang: 'en', minute: town.tick % 1440, time,
-  title: o => { if (signed.has(o)) return signed.get(o).label; const own = town.residents.filter(r => homeOf.get(r.id) === o); return own.length ? own.map(r => r.name + "'s").join(' and ') + ' home' : null; },
-  place: o => areaAt(...mid(o)),
+  lang, minute: town.tick % 1440, time,
+  title: o => { if (signed.has(o)) return trPlace(signed.get(o).label); const own = town.residents.filter(r => homeOf.get(r.id) === o); return own.length ? t('app.homeOf', { names: own.map(r => r.name).join(t('app.and')) }) : null; },
+  place: o => trPlace(areaAt(...mid(o))),
   here: o => town.residents.filter(r => buildingOf(r) === o).map(person),
   near: o => town.residents.filter(r => { const v = seen.get(r.id); return !hidden(r, v) && TownLens.distTo(o, v.x, v.y) <= 1.5; }).map(person),
   tenants: o => town.residents.filter(r => homeOf.get(r.id) === o).map(r => ({ name: r.name, home: atHome(r), asleep: r.state === 'asleep' })),
@@ -555,13 +564,16 @@ const lens = () => ({
 function hit(px, py) {
   let best = null, bd = 1e9;
   for (const r of town.residents) { const v = seen.get(r.id); if (v.sx == null) continue; const near = Math.abs(px - v.sx) < 60 * cam.z + 9 && Math.abs(py - v.sy) < 60 * cam.z + 9; if (near && r.id !== UI.following && cam.z >= 0.2 && stage.covered(r.id)) continue; const rx = Math.max(9, 17 * cam.z), ry = Math.max(9, 34 * cam.z), dx = Math.abs(px - v.sx) / rx, dy = Math.abs(py - v.sy) / ry; const d = dx + dy - (r.id === UI.following ? 2 : 0); if (dx <= 1 && dy <= 1 && d < bd) { bd = d; best = r; } } // of several in reach, the one being followed
-  if (best) return { resident: best.id, model: { key: 'r:' + best.id, building: false, name: best.name, type: best.species, category: up(best.role), place: whereIs(best), tone: best.state === 'talk' ? 'busy' : best.state === 'walk' ? 'idle' : 'on', status: best.activity, peopleLabel: '', people: [], note: [best.mood && (best.sheltered ? `${best.mood}, keeping dry` : best.mood), best.thought && best.state !== 'talk' ? `“${best.thought}”` : ''].filter(Boolean).join('\n') } };
+  if (best) {
+    const moodText = best.mood ? TownI18n.mood(lang, best.mood) : '';
+    return { resident: best.id, model: { key: 'r:' + best.id, building: false, name: best.name, type: TownI18n.species(lang, best.species), category: lang === 'en' ? up(best.role) : TownI18n.role(lang, best.role), place: whereIs(best), tone: best.state === 'talk' ? 'busy' : best.state === 'walk' ? 'idle' : 'on', status: trAct(best.activity), peopleLabel: '', people: [], note: [moodText && (best.sheltered ? t('app.keepingDry', { mood: moodText }) : moodText), best.thought && best.state !== 'talk' ? `“${best.thought}”` : ''].filter(Boolean).join('\n') } };
+  }
   const wx = wxAt(px), wy = wyAt(py);
   for (const tr of lastTrains) {
     for (const car of tr.cars) {
       const z = W.elev ? W.elev(car.cx, car.cy) : 0, topY = (car.x + car.y) * 16 - z - 52;
       const box = { x: car.x, y: car.y, w: car.w, h: car.h, z, bb: [0, topY, 0, 0] };
-      if (TownLens.inPrism(box, wx, wy)) return { train: tr, model: movers.tooltip(tr, areaAt(car.cx, car.cy)) };
+      if (TownLens.inPrism(box, wx, wy)) return { train: tr, model: movers.tooltip(tr, trPlace(areaAt(car.cx, car.cy)), i18nCtx) };
     }
   }
   const o = TownLens.pick(W, wx, wy, cam.z); return o ? { object: o, model: TownLens.describe(o, lens()) } : null;
@@ -575,14 +587,15 @@ const source = {
   t, canvas: cv, mini,
   clock: () => {
     const m = town.tick % 1440, w = town.weather, e = town.event, at = e && zoneById.get(e.zoneId);
-    return { text: `Day ${dayOf(town.tick)}, ${time(town.tick)}`, minute: m, day: dayOf(town.tick),
-      sky: w && { kind: w.kind === 'sunny' && TownLens.isDark(m) ? 'night' : w.kind, label: w.label, note: `until ${time(w.until)}` },
-      event: e && at ? (e.off ? `${e.name} called off, rain` : town.tick >= e.from ? `${e.name} at ${at.label}` : `${time(e.from)}: ${e.name} at ${at.label}`) : '' };
+    const evName = e ? TownI18n.eventName(lang, e.name) : '', atName = at ? trPlace(at.label) : '';
+    return { text: TownI18n.clockText(lang, dayOf(town.tick), town.tick), minute: m, day: dayOf(town.tick),
+      sky: w && { kind: w.kind === 'sunny' && TownLens.isDark(m) ? 'night' : w.kind, label: TownI18n.weatherLabel(lang, w.label), note: t('app.until', { t: time(w.until) }) },
+      event: e && at ? (e.off ? t('app.eventOff', { name: evName }) : town.tick >= e.from ? t('app.eventAt', { name: evName, place: atName }) : t('app.eventNext', { t: time(e.from), name: evName, place: atName })) : '' };
   },
-  roster: () => town.residents.map(r => ({ id: r.id, name: r.name, role: r.role, color: r.color, state: r.state, act: r.activity, place: whereIs(r) })),
-  detail: id => { const r = byId(id); return { name: r.name, sub: `${r.species} · ${r.role}`, act: r.activity, mind: r.thought || '', mood: r.mood, source: r.mind, friends: (r.friends || []).map(f => ({ name: byId(f.id).name, tier: f.tier, v: f.v, color: byId(f.id).color })), needs: [['Food', 'hunger'], ['Energy', 'energy'], ['Company', 'social'], ['Fun', 'fun']].map(([label, k]) => ({ label, v: r.needs[k] })),
-    facts: [['Where', whereIs(r)], ['Home', zoneById.get(r.homeZoneId).label], ['Works at', `${zoneById.get(r.workZoneId).label}, ${time(r.workFrom * 60)} to ${time(r.workTo * 60)}`], ['Coins', String(r.coins)], ['Last heard', r.heard || 'Nothing yet']] }; },
-  log: id => ({ rev: logRev, list: town.journal.filter(e => !id || e.ids.includes(id)).map(e => ({ t: e.tick, k: e.kind, group: GROUP[e.kind] || 'day', color: (byId(id || e.ids[0]) || {}).color, text: () => e.text, src: e.lines && e.src, lines: e.lines && e.lines.map(l => ({ name: (byId(l.id) || { name: '' }).name, text: l.text })) })) }),
+  roster: () => town.residents.map(r => ({ id: r.id, name: r.name, role: TownI18n.role(lang, r.role), color: r.color, state: r.state, act: trAct(r.activity), place: whereIs(r) })),
+  detail: id => { const r = byId(id); return { name: r.name, sub: `${TownI18n.species(lang, r.species)} · ${TownI18n.role(lang, r.role)}`, act: trAct(r.activity), mind: r.thought || '', mood: TownI18n.mood(lang, r.mood), source: r.mind, friends: (r.friends || []).map(f => ({ name: byId(f.id).name, tier: TownI18n.tier(lang, f.tier), v: f.v, color: byId(f.id).color })), needs: [['app.need.hunger', 'hunger'], ['app.need.energy', 'energy'], ['app.need.social', 'social'], ['app.need.fun', 'fun']].map(([labelKey, k]) => ({ label: t(labelKey), v: r.needs[k] })),
+    facts: [[t('app.fact.where'), whereIs(r)], [t('app.fact.home'), trPlace(zoneById.get(r.homeZoneId).label)], [t('app.fact.works'), `${trPlace(zoneById.get(r.workZoneId).label)}, ${t('app.hours', { from: time(r.workFrom * 60), to: time(r.workTo * 60) })}`], [t('app.fact.coins'), String(r.coins)], [t('app.fact.heard'), r.heard || t('app.fact.none')]] }; },
+  log: id => ({ rev: logRev + '|' + lang, list: town.journal.filter(e => !id || e.ids.includes(id)).map(e => ({ t: e.tick, k: e.kind, group: GROUP[e.kind] || 'day', color: (byId(id || e.ids[0]) || {}).color, text: () => TownI18n.journal(lang, e.text), src: e.lines && e.src, lines: e.lines && e.lines.map(l => ({ name: (byId(l.id) || { name: '' }).name, text: l.text })) })) }),
   diary: id => town.diaries[id] || [], diaryRev: () => diaryRev, time, dayOf, portrait, look: () => opt.style, hit,
   cam: { pan: (dx, dy) => setView(cam.x - dx / cam.z, cam.y - dy / cam.z), zoomAt, zoom: zoomBy, fit: () => flyTo((WX0 + WX1) / 2, (WY0 + WY1) / 2, fitZoom(), 600), halt: () => { cam.anim = null; }, mini: (fx, fy) => setView(WX0 + fx * WW - offX() / cam.z, WY0 + fy * WH - offY() / cam.z) },
   onFollow: id => { if (id) stopDirector(); chase(id); syncDirectorUI(); },
@@ -593,7 +606,42 @@ const source = {
 };
 
 // ---------- B4: "While you were away" catch-up card ----------
-function hideAway() { const c = $('awayCard'); if (c) c.hidden = true; }
+let lastAwayRaw = null;
+function hideAway() { const c = $('awayCard'); if (c) c.hidden = true; lastAwayRaw = null; }
+function renderAwayCard() {
+  if (!lastAwayRaw) return;
+  const { entries, fromTick, toTick } = lastAwayRaw;
+  const summary = Away.summarize(entries, fromTick, toTick, { minTicks: AWAY_MIN_TICKS, lang });
+  if (!summary) return;
+  const card = $('awayCard'), list = $('awayList'), closer = $('awayCloser');
+  $('awayElapsed').textContent = summary.elapsedLabel;
+  list.textContent = '';
+  for (const e of summary.highlights) {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.type = 'button'; b.className = 'away-item';
+    const meta = document.createElement('span'); meta.className = 'away-meta';
+    const z = e.zoneId && zoneById.get(e.zoneId);
+    meta.textContent = `${t('ob.day', { n: e.day })} · ${time(e.tick)}` + (z ? ` · ${trPlace(z.label)}` : '');
+    const tx = document.createElement('span'); tx.textContent = TownI18n.journal(lang, e.text);
+    b.append(meta, tx);
+    b.addEventListener('click', () => focusHighlight(e));
+    li.append(b); list.append(li);
+  }
+  closer.textContent = '';
+  if (summary.closer.length) {
+    const lb = document.createElement('b'); lb.textContent = t('app.awayCloser');
+    closer.append(lb);
+    for (const c of summary.closer) {
+      const chip = document.createElement('span'); chip.className = 'away-chip';
+      chip.textContent = `${c.names} · ${t('app.tierPl.' + c.tier)}`;
+      closer.append(chip);
+    }
+    closer.hidden = false;
+  } else {
+    closer.hidden = true;
+  }
+  card.hidden = false;
+}
 function focusHighlight(entry) {
   stopDirector();
   if (UI) UI.release();
@@ -617,36 +665,10 @@ async function checkAway(fromTick, toTick) {
     const res = await fetch(API + '/chronicle?limit=100');
     if (!res.ok) return;
     const data = await res.json();
-    const summary = Away.summarize(data.entries || [], fromTick, toTick, { minTicks: AWAY_MIN_TICKS });
-    if (!summary) return;
-    const card = $('awayCard'), list = $('awayList'), closer = $('awayCloser');
-    $('awayElapsed').textContent = summary.elapsedLabel;
-    list.textContent = '';
-    for (const e of summary.highlights) {
-      const li = document.createElement('li'), b = document.createElement('button');
-      b.type = 'button'; b.className = 'away-item';
-      const meta = document.createElement('span'); meta.className = 'away-meta';
-      const z = e.zoneId && zoneById.get(e.zoneId);
-      meta.textContent = `Day ${e.day} · ${time(e.tick)}` + (z ? ` · ${z.label}` : '');
-      const tx = document.createElement('span'); tx.textContent = e.text;
-      b.append(meta, tx);
-      b.addEventListener('click', () => focusHighlight(e));
-      li.append(b); list.append(li);
-    }
-    closer.textContent = '';
-    if (summary.closer.length) {
-      const lb = document.createElement('b'); lb.textContent = 'Who grew closer:';
-      closer.append(lb);
-      for (const c of summary.closer) {
-        const chip = document.createElement('span'); chip.className = 'away-chip';
-        chip.textContent = `${c.names} · ${c.tier === 'Close friend' ? 'Close friends' : 'Friends'}`;
-        closer.append(chip);
-      }
-      closer.hidden = false;
-    } else {
-      closer.hidden = true;
-    }
-    card.hidden = false;
+    const entries = data.entries || [];
+    if (!Away.summarize(entries, fromTick, toTick, { minTicks: AWAY_MIN_TICKS, lang })) return;
+    lastAwayRaw = { entries, fromTick, toTick };
+    renderAwayCard();
   } catch { /* ignore transient network failure */ }
 }
 
@@ -658,10 +680,34 @@ await ready;
 
 // ---------- start ----------
 settleHomes(); resize();
-for (const [attr, set] of [['data-i18n', (e, s) => { e.textContent = s; }], ['data-i18n-aria', (e, s) => e.setAttribute('aria-label', s)], ['data-i18n-title', (e, s) => e.setAttribute('title', s)]]) for (const e of document.querySelectorAll(`[${attr}]`)) set(e, t(e.getAttribute(attr)));
+function applyLang(nextLang, persist) {
+  lang = TownI18n.LANGS.includes(nextLang) ? nextLang : 'en';
+  if (persist) TownI18n.save(lang);
+  TownI18n.ensureFont(lang);
+  document.documentElement.lang = TownI18n.HTML_LANG[lang] || 'en';
+  $('townName').textContent = trPlace(name);
+  document.title = t('app.title', { town: trPlace(name) });
+  for (const [attr, set] of [['data-i18n', (e, s) => { e.textContent = s; }], ['data-i18n-aria', (e, s) => e.setAttribute('aria-label', s)], ['data-i18n-title', (e, s) => e.setAttribute('title', s)]]) {
+    for (const e of document.querySelectorAll(`[${attr}]`)) set(e, t(e.getAttribute(attr)));
+  }
+  const lb = $('langBtn');
+  if (lb) {
+    lb.textContent = TownI18n.BTN_LABEL[lang];
+    lb.setAttribute('aria-label', t('app.langAria', { name: TownI18n.LANG_NAME[lang] }));
+  }
+  setLive(!$('live').className.includes('down'));
+  if (UI) { UI.refresh(); UI.layout(); }
+  if (director.active && town) {
+    director.step(performance.now(), directorSnap(lastTrains), directorView());
+    syncDirectorUI();
+  }
+  if (lastAwayRaw) renderAwayCard();
+}
+applyLang(lang, false);
 setLive(true);
 UI = ObserverUI.create(source);
 UI.layout(); edge = UI.insets();
+$('langBtn').addEventListener('click', () => applyLang(TownI18n.next(lang), true));
 lastTrains = movers.trainsAt(town.tick, 0);
 { // B1 + B2: Smart opening shot (frames an awake resident immediately; Auto-Director starts automatically)
   const open = director.step(performance.now(), directorSnap(lastTrains), directorView(), { opening: true });
