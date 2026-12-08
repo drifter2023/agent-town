@@ -518,6 +518,15 @@ assert.ok(viewResidents(sim, DEFAULT_PLAN).every(r => r.activity && r.state));
   }
   assert.equal(night, 0, 'no trains run before 5:00 AM');
   assert.equal(enodenOverlap, 0, 'zero single-track Enoden collisions');
+  { // no two trains are ever in the same place, also where the JR crosses the Enoden on the level, and none vanishes outside a tunnel at midnight
+    const box = c => (c.ax === 'y' ? [c.cx - 0.33, c.cy - 1.43, c.cx + 0.33, c.cy + 1.43] : [c.cx - 1.43, c.cy - 0.33, c.cx + 1.43, c.cy + 0.33]);
+    const hit = (p, q) => p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3];
+    for (let i = 300 * 20; i < 1440 * 20; i++) {
+      const tr = M.trainsAt(Math.floor(i / 20), (i % 20) / 20);
+      for (let a = 0; a < tr.length; a++) for (let b = a + 1; b < tr.length; b++) for (const p of tr[a].cars) for (const q of tr[b].cars) assert.ok(!hit(box(p), box(q)), `${tr[a].id} drives through ${tr[b].id} at minute ${i / 20}`);
+    }
+    assert.equal(M.trainsAt(1439, 0.99).length, 0, 'the last train is gone before midnight');
+  }
   assert.ok(maxGap <= 20, `max gap without a moving train is ${maxGap}s (target <= 20s)`);
   assert.deepEqual([...stops].sort(), ['enoden:Hase Station', 'enoden:Kamakura Station', 'enoden:Yuigahama Station', 'jr:Kamakura Station']);
   // Verify Stage blockers accept train car footprint and skip static trains
@@ -637,6 +646,25 @@ assert.ok(viewResidents(sim, DEFAULT_PLAN).every(r => r.activity && r.state));
   assert.equal(p1.entries.length, 5); assert.ok(p1.nextBefore != null);
   const p2 = await (await worker.fetch(new Request(`https://local/api/town/kamakura/chronicle?before=${p1.nextBefore}&limit=5`), cEnv)).json();
   assert.ok(p2.entries.length > 0 && p2.entries.every(e => e.tick < p1.nextBefore), 'before cursor returns strictly older entries');
+  // A restart lives the minutes since the last save again: the chronicle must read as if it had never happened, and paging must not lose a row
+  {
+    const live = async (step, restart) => {
+      const d2 = new DatabaseSync(':memory:'), exec = (q, ...p) => { if (/^\s*SELECT/i.test(q)) return d2.prepare(q).all(...p); if (!p.length && q.includes(';')) { d2.exec(q); return []; } d2.prepare(q).run(...p); return []; };
+      const c = { ...cCtx, storage: { ...cCtx.storage, sql: { exec } } }, from = cNow; let d = new TownDurableObject(c, cEnv); await d.alarm();
+      for (let i = step; i <= 2880; i += step) { cNow = from + i * 1000; await d.alarm(); if (restart && i % restart === 0) d = new TownDurableObject(c, cEnv); }
+      const rows = d2.prepare('SELECT tick, kind, text, meta FROM chronicle ORDER BY tick, id').all().map(r => ({ ...r }));
+      for (const limit of [1, 5]) {
+        const ids = new Set(); let before = null;
+        do { const r = await (await d.fetch(new Request(`https://local/api/town/kamakura/chronicle?limit=${limit}${before == null ? '' : '&before=' + before}`))).json(); for (const e of r.entries) ids.add(e.id); before = r.nextBefore; } while (before != null);
+        assert.equal(ids.size, rows.length, `paging by ${limit} reaches every row`);
+      }
+      cNow = from; return rows;
+    };
+    const calm = await live(1, 0);
+    assert.ok(calm.some(r => r.kind === 'summary' && JSON.parse(r.meta).conversations > 0));
+    assert.deepEqual(await live(1, 7), calm, 'watched, restarted between two saves');
+    assert.deepEqual(await live(60, 60), calm, 'unwatched, evicted after every alarm');
+  }
   // 400-day retention & pruning check: insert old rows from Day 1..40 and advance to Day 450
   const ins = db.prepare('INSERT INTO chronicle (tick, day, kind, ids, zone_id, text, meta) VALUES (?, ?, ?, ?, ?, ?, ?)');
   for (let d = 1; d <= 10; d++) ins.run(d * 1440 - 1, d, 'summary', '[]', null, `Day ${d} old summary.`, null);

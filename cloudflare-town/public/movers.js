@@ -213,11 +213,12 @@ function create(plan) {
 
   // Service definitions:
   // - Enoden: alternating outbound/inbound every 12 town minutes (24-min full cycle, 0 single-track collisions!)
-  // - JR Yokosuka Line: every 20 town minutes per direction (offset by 10 min on dual track)
+  // - JR Yokosuka Line: every 20 town minutes per direction. The outbound track crosses the Enoden on the level at (94, 92):
+  //   with offset 1 the two are never there together. Of the 20 offsets, 2, 3, 6, 7, 10, 11, 14, 15, 18 and 19 collide.
   const services = [
     { id: 'enoden-out', kind: 'enoden', name: 'Enoden train', type: '2-car local', dest: 'Enoshima', cars: 2, period: 24, offset: 0, headway: 12, path: enoOutPath, sched: enoOutSched },
     { id: 'enoden-in',  kind: 'enoden', name: 'Enoden train', type: '2-car local', dest: 'Kamakura', cars: 2, period: 24, offset: 12, headway: 12, path: enoInPath, sched: enoInSched },
-    { id: 'jr-out',     kind: 'jr',     name: 'JR Yokosuka Line train', type: '4-car express', dest: 'Zushi', cars: 4, period: 20, offset: 2, headway: 20, path: jrOutPath, sched: jrOutSched },
+    { id: 'jr-out',     kind: 'jr',     name: 'JR Yokosuka Line train', type: '4-car express', dest: 'Zushi', cars: 4, period: 20, offset: 1, headway: 20, path: jrOutPath, sched: jrOutSched },
     { id: 'jr-in',      kind: 'jr',     name: 'JR Yokosuka Line train', type: '4-car express', dest: 'Tokyo', cars: 4, period: 20, offset: 12, headway: 20, path: jrInPath, sched: jrInSched },
   ];
 
@@ -235,7 +236,7 @@ function create(plan) {
       for (let k = baseIdx; k >= baseIdx - 1; k--) {
         if (k < 0) continue;
         const depart = svc.offset + k * svc.period;
-        if (SERVICE_FROM + depart >= SERVICE_TO) continue;
+        if (SERVICE_FROM + depart + svc.sched.duration > SERVICE_TO) continue; // the last train still reaches its tunnel before midnight
         const elapsed = sinceOpen - depart;
         if (elapsed < 0 || elapsed > svc.sched.duration) continue;
 

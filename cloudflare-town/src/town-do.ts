@@ -111,7 +111,7 @@ export class TownDurableObject {
     // A town saved on another map cannot go on here: its residents would stand in walls and the lake. It starts again at day 1.
     this.mapId = planId(this.plan);
     const savedOn = getKv<string>('map') ?? (savedPlan ? planId(savedPlan) : this.mapId);
-    const raw = savedOn === this.mapId ? getKv<SimState>('sim') : null, saved = reviveState(raw, this.plan, this.grid);
+    const raw = savedOn === this.mapId ? getKv<SimState & { chronicleDay?: DayTracker }>('sim') : null, saved = reviveState(raw, this.plan, this.grid);
     const sim = saved ?? createInitialState(this.plan, this.grid), anchor = saved && getKv<{ ms: number; tick: number }>('anchor');
     this.anchor = anchor || { ms: Date.now(), tick: sim.tick };
     this.sim = sim;
@@ -119,7 +119,10 @@ export class TownDurableObject {
     this.budget = loadBudget(getKv('ai'));
     this.slug ||= getKv<string>('slug') ?? '';
     this.savedTick = sim.tick;
-    this.dayTracker = freshDayTracker(dayOf(sim.tick));
+    // The minutes since the last save are lived again, so what they wrote in the chronicle goes first, and the day's count goes on from the save.
+    const counted = saved && raw?.chronicleDay;
+    this.dayTracker = counted && counted.day === dayOf(sim.tick) ? counted : freshDayTracker(dayOf(sim.tick));
+    if (saved) this.ctx.storage.sql.exec('DELETE FROM chronicle WHERE tick > ?', sim.tick);
     if (!anchor || raw?.v !== STATE_VERSION || !this.written.has('map')) this.save(); // otherwise it is all there already
     this.seedChronicleIfEmpty();
   }
@@ -160,6 +163,11 @@ export class TownDurableObject {
     const rawRows = before != null && Number.isFinite(before)
       ? [...this.ctx.storage.sql.exec('SELECT id, tick, day, kind, ids, zone_id, text, meta FROM chronicle WHERE tick < ? ORDER BY tick DESC, id DESC LIMIT ?', Math.floor(before), safeLimit)]
       : [...this.ctx.storage.sql.exec('SELECT id, tick, day, kind, ids, zone_id, text, meta FROM chronicle ORDER BY tick DESC, id DESC LIMIT ?', safeLimit)];
+    const full = rawRows.length === safeLimit;
+    if (full) { // the next page starts before this tick, so a page never ends in the middle of one
+      const last = rawRows[rawRows.length - 1] as Record<string, unknown>;
+      rawRows.push(...this.ctx.storage.sql.exec('SELECT id, tick, day, kind, ids, zone_id, text, meta FROM chronicle WHERE tick = ? AND id < ? ORDER BY id DESC', Number(last.tick), Number(last.id)));
+    }
     const entries = rawRows.map(r => parseChronicleRow(r as Record<string, unknown>));
     return {
       slug: this.slug || this.plan!.slug,
@@ -167,7 +175,7 @@ export class TownDurableObject {
       day: dayOf(sim.tick),
       retentionDays: CHRONICLE_RETENTION_DAYS,
       entries,
-      nextBefore: entries.length === safeLimit ? entries[entries.length - 1].tick : null,
+      nextBefore: full ? entries[entries.length - 1].tick : null,
     };
   }
 
@@ -180,7 +188,7 @@ export class TownDurableObject {
 
   /** One row every time, and the other two only on the rare occasion that they have changed. */
   private save(): void {
-    this.putKv('sim', this.sim);
+    this.putKv('sim', { ...this.sim, chronicleDay: this.dayTracker }); // one row, so the two can never disagree
     this.putKv('anchor', this.anchor);
     this.putKv('map', this.mapId);
     this.savedTick = this.sim!.tick;
