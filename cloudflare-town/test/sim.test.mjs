@@ -125,28 +125,28 @@ assert.equal(kv.get('sim'), before);
 assert.ok(!('wishes' in (await (await call('/state')).json()).snapshot));
 console.log(`[6/${STEPS}] Observer only: every write method is refused (405), WebSocket commands are ignored, no state changed`);
 
-// 7. 1 game minute = 1 real second, with or without viewers, with late alarms, across a restart, and never faster
-assert.equal(REAL_MS_PER_GAME_MINUTE, 1000);
+// 7. 1 real second = 10 game seconds (6000 ms per game minute), with or without viewers, with late alarms, across a restart, and never faster
+assert.equal(REAL_MS_PER_GAME_MINUTE, 6000);
 const t0 = now, live = async ms => { const end = now + ms; while (alarmAt <= end) { now = alarmAt + [0, 3, 40, 250][now % 4]; alarmAt = null; await town.alarm(); } now = end; };
-viewers = [viewer]; await call('/state'); // a viewer is connected: the next alarm moves to the next full second
-assert.ok(alarmAt - now <= 1000);
-await live(120_000);
+viewers = [viewer]; await call('/state'); // a viewer is connected: the next alarm moves to the next full game minute
+assert.ok(alarmAt - now <= REAL_MS_PER_GAME_MINUTE);
+await live(120 * REAL_MS_PER_GAME_MINUTE);
 assert.equal(await tick(), 420 + 120);
 const diffs = frames.splice(0);
-assert.ok(diffs.length >= 115 && diffs.every((f, i) => f.type === 'diff' && (!i || f.tick - diffs[i - 1].tick === 1)), `one update per second: ${diffs.length}`);
-viewers = []; await live(600_000);
+assert.ok(diffs.length >= 115 && diffs.every((f, i) => f.type === 'diff' && (!i || f.tick - diffs[i - 1].tick === 1)), `one update per game minute: ${diffs.length}`);
+viewers = []; await live(600 * REAL_MS_PER_GAME_MINUTE);
 assert.equal(await tick(), 420 + 720, 'nobody watching: same pace');
 assert.equal(frames.length, 0);
-now += 7_000; town = new TownDurableObject(ctx, {}); // evicted and started again from storage
+now += 7 * REAL_MS_PER_GAME_MINUTE; town = new TownDurableObject(ctx, {}); // evicted and started again from storage
 assert.equal(await tick(), 420 + 727);
-while ((await tick()) % 1440 !== 180) await live(1000);
-const night = await tick(), nightMs = now; await live(90_000);
+while ((await tick()) % 1440 !== 180) await live(REAL_MS_PER_GAME_MINUTE);
+const night = await tick(), nightMs = now; await live(90 * REAL_MS_PER_GAME_MINUTE);
 assert.ok(JSON.parse(kv.get('sim')).residents.every(r => r.activity.startsWith('Sleeping')));
 assert.equal(await tick() - night, 90, 'at 3 AM, with everyone asleep, the pace is the same');
-assert.equal(await tick() - 420, Math.floor((now - t0) / 1000));
+assert.equal(await tick() - 420, Math.floor((now - t0) / REAL_MS_PER_GAME_MINUTE));
 now += 5 * 3600_000; alarmAt = null; const held = await tick();
 assert.equal(held - night, 90, 'after a five-hour outage the town goes on from where it was instead of racing ahead');
-await live(10_000); assert.equal(await tick(), held + 10);
+await live(10 * REAL_MS_PER_GAME_MINUTE); assert.equal(await tick(), held + 10);
 // a new map under the same name: the town saved on the old one (zone ids and all) starts again, and only then
 const otherMap = { ...DEFAULT_PLAN, zones: DEFAULT_PLAN.zones.map((z, i) => (i ? z : { ...z, x: z.x + 1 })) };
 assert.notEqual(planId(otherMap), planId(DEFAULT_PLAN));
@@ -154,14 +154,14 @@ assert.equal(planId(JSON.parse(JSON.stringify(DEFAULT_PLAN))), planId(DEFAULT_PL
 town = new TownDurableObject(ctx, {}); assert.ok(await tick() >= held + 10, 'same map: goes on');
 kv.delete('map'); kv.set('plan', JSON.stringify(otherMap)); // as the first deployed version stored it
 town = new TownDurableObject(ctx, {}); assert.equal(await tick(), 420, 'another map: a new town');
-town = new TownDurableObject(ctx, {}); now += 5_000; assert.equal(await tick(), 425, 'and that one goes on');
+town = new TownDurableObject(ctx, {}); now += 5 * REAL_MS_PER_GAME_MINUTE; assert.equal(await tick(), 425, 'and that one goes on');
 Date.now = realNow;
-console.log(`[7/${STEPS}] Clock: ${Math.round((nightMs - t0) / 1000)} real seconds = ${night - 420} game minutes; same at night, unwatched, with late alarms and after a restart`);
+console.log(`[7/${STEPS}] Clock: ${Math.round((nightMs - t0) / 1000)} real seconds = ${night - 420} game minutes (1 real s = 10 game s); same at night, unwatched, with late alarms and after a restart`);
 
 // 8. The page: view controls only, and a tooltip for everything on the Kamakura map
 const pub = f => fs.readFileSync(new URL('../public/' + f, import.meta.url), 'utf8'), page = pub('index.html'), app = pub('app.js');
 const controls = [...page.matchAll(/<(button|input|select|textarea|form)\b([^>]*)>/g)].map(m => [m[1], (m[2].match(/id="([^"]+)"/) || m[2].match(/data-style="([^"]+)"/) || [])[1]]);
-const allowed = ['freeCam', 'tabTown', 'tabWho', 'more', 'chaseStop', 'openRoster', 'openBook', 'zoomOut', 'zoomIn', 'zoomFit', 'labelsBtn', 'gridBtn', 'cartoon', 'clean', 'pixel', 'hidePanels'];
+const allowed = ['freeCam', 'tabTown', 'tabWho', 'more', 'chaseStop', 'openRoster', 'openBook', 'zoomOut', 'zoomIn', 'zoomFit', 'labelsBtn', 'gridBtn', 'rotLeft', 'rotRight', 'pitchBtn', 'resetYaw', 'stack', 'cartoon', 'clean', 'pixel', 'hidePanels'];
 assert.deepEqual(controls.map(c => c[1]).sort(), allowed.sort());
 assert.ok(controls.every(c => c[0] === 'button'));
 assert.ok(!/method:\s*['"](POST|PUT|PATCH|DELETE)/i.test(app) && !/whisper|wish|\/tick|\/talk/i.test(app + page));

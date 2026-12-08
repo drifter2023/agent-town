@@ -1,0 +1,50 @@
+{
+ "cottage": {
+  "w": 39,
+  "l": 43,
+  "n": 40,
+  "frames": 1
+ },
+ "bakery": {
+  "w": 39,
+  "l": 45,
+  "n": 36,
+  "frames": 1
+ },
+ "cafe": {
+  "w": 39,
+  "l": 43,
+  "n": 28,
+  "frames": 1
+ },
+ "tree-round": {
+  "w": 19,
+  "l": 19,
+  "n": 29,
+  "frames": 1
+ },
+ "tree-blossom": {
+  "w": 19,
+  "l": 19,
+  "n": 29,
+  "frames": 1
+ },
+ "tree-pine": {
+  "w": 17,
+  "l": 17,
+  "n": 33,
+  "frames": 1
+ },
+ "mei": {
+  "w": 11,
+  "l": 7,
+  "n": 23,
+  "frames": 4
+ },
+ "ground": {
+  "w": 167,
+  "l": 131,
+  "n": 5,
+  "frames": 1
+ }
+}

@@ -3,7 +3,7 @@
 // Observer interface strings, English and Simplified Chinese. Keys start with "ob." so an app can merge them into its own table.
 const OBSERVER_STR = {
   en: {
-    'ob.live': 'Live', 'ob.offline': 'Reconnecting', 'ob.rate': '1 town minute = 1 real second', 'ob.rateTitle': 'The town keeps its own time. It cannot be paused, sped up or skipped.',
+    'ob.live': 'Live', 'ob.offline': 'Reconnecting', 'ob.rate': '1 real second = 10 town seconds', 'ob.rateTitle': 'The town keeps its own time. It cannot be paused, sped up or skipped.',
     'ob.mapAria': 'Live town map. Drag to pan, scroll to zoom, arrow keys move the view. Point at a building or an object to see what it is and what is going on there.',
     'ob.dayAria': 'Time of day', 'ob.miniAria': 'Town minimap. Click or drag to move the view.',
     'ob.residents': 'Residents', 'ob.pick': 'Choose someone to follow', 'ob.free': 'Free camera', 'ob.freeOn': 'You are looking around freely',
@@ -17,7 +17,7 @@ const OBSERVER_STR = {
     'ob.hide': 'Hide panels', 'ob.show': 'Show panels', 'ob.hideTitle': 'Hide or show the panels (H)',
   },
   zh: {
-    'ob.live': '实时', 'ob.offline': '重新连接中', 'ob.rate': '小镇1分钟 = 现实1秒', 'ob.rateTitle': '小镇有自己的时间，不能暂停、加速或跳过。',
+    'ob.live': '实时', 'ob.offline': '重新连接中', 'ob.rate': '现实1秒 = 小镇10秒', 'ob.rateTitle': '小镇有自己的时间，不能暂停、加速或跳过。',
     'ob.mapAria': '小镇实时地图。拖动平移，滚轮缩放，方向键移动视角。把鼠标移到建筑或物品上，就能看到它是什么、现在发生着什么。',
     'ob.dayAria': '一天中的时刻', 'ob.miniAria': '小镇缩略图。点击或拖动可移动视角。',
     'ob.residents': '居民', 'ob.pick': '选一位居民来跟随', 'ob.free': '自由视角', 'ob.freeOn': '正在自由观看',

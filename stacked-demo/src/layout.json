@@ -1,0 +1,93 @@
+{
+  "note": "One town block in voxels (1 voxel = 1 art pixel, 1 town tile = 22 voxels). x runs right, y runs toward the road (the front), z up. Object x/y are the min corner of the stack's bounding box on the ground; every stack is an odd number of voxels wide and deep so it turns about a whole voxel.",
+  "ground": {
+    "w": 167,
+    "l": 131,
+    "slab": 4
+  },
+  "lawnTufts": 260,
+  "road": {
+    "y0": 92,
+    "y1": 122,
+    "dashY": 106,
+    "dash": 6
+  },
+  "sidewalk": {
+    "y0": 80,
+    "y1": 91
+  },
+  "loop": {
+    "x0": 53,
+    "x1": 104,
+    "y0": 8,
+    "y1": 70,
+    "r": 11,
+    "width": 7
+  },
+  "doorPaths": [
+    {
+      "x0": 24,
+      "x1": 31,
+      "y0": 57,
+      "y1": 80
+    },
+    {
+      "x0": 83,
+      "x1": 90,
+      "y0": 57,
+      "y1": 80
+    },
+    {
+      "x0": 134,
+      "x1": 141,
+      "y0": 57,
+      "y1": 80
+    }
+  ],
+  "objects": [
+    {
+      "id": "cottage",
+      "stack": "cottage",
+      "x": 8,
+      "y": 16
+    },
+    {
+      "id": "cafe",
+      "stack": "cafe",
+      "x": 59,
+      "y": 18
+    },
+    {
+      "id": "bakery",
+      "stack": "bakery",
+      "x": 110,
+      "y": 16
+    },
+    {
+      "id": "tree1",
+      "stack": "tree-round",
+      "x": 5,
+      "y": 64
+    },
+    {
+      "id": "tree2",
+      "stack": "tree-blossom",
+      "x": 113,
+      "y": 64
+    },
+    {
+      "id": "tree3",
+      "stack": "tree-pine",
+      "x": 150,
+      "y": 30
+    }
+  ],
+  "resident": {
+    "id": "mei",
+    "name": "Mei",
+    "stack": "mei",
+    "frames": 4,
+    "speed": 9,
+    "stride": 3.2
+  }
+}

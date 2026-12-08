@@ -2,7 +2,7 @@ import type { JournalEntry, Resident, ResidentState, ResidentView, TownPlan, Tow
 import { TownGrid } from './map-grid.ts';
 
 /** The one and only pace of a town: 1 game minute = 1 real second, so a game day lasts 24 real minutes. Not configurable. */
-export const REAL_MS_PER_GAME_MINUTE = 1000;
+export const REAL_MS_PER_GAME_MINUTE = 6000; // 1 real second = 10 game seconds (1 game minute = 6 real seconds)
 const JOURNAL_CAP = 600;
 
 export interface SimState {

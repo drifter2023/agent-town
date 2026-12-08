@@ -26,8 +26,8 @@ export function planId(plan: TownPlan): string {
 /**
  * 1 Durable Object per Town (SQLite-backed). The town lives by itself; everybody else can only watch:
  * - Every route is a GET, and a WebSocket message can ask for nothing but a pong.
- * - Time is tied to the wall clock by an anchor (real ms -> tick). 1 game minute = 1 real second, whatever the alarms do.
- * - With viewers connected, an alarm fires on every second and pushes a TickDiff over Hibernatable WebSockets.
+ * - Time is tied to the wall clock by an anchor (real ms -> tick). 1 real second = 10 game seconds (1 game minute = 6 real seconds), whatever the alarms do.
+ * - With viewers connected, an alarm fires on every game minute and pushes a TickDiff over Hibernatable WebSockets.
  */
 export class TownDurableObject {
   private readonly ctx: DurableObjectState;

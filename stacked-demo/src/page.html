@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stacked Town Block</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{
+  --sheet:#FFFFFF; --well:#F2F0F6; --ink:#2C2338; --soft:#665C75; --edge:#3B2F45; --rule:#E3DEEA; --link:#5A3FB5; --sky:#BFD9E6; --gold:#F2C14E;
+  --display:Fredoka,'Noto Sans SC','Trebuchet MS',system-ui,sans-serif; --body:Inter,'Noto Sans SC',system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --sheet:#211B2C; --well:#2E263C; --ink:#F3EEFA; --soft:#B5ABC6; --edge:#0E0A15; --rule:#3B3249; --link:#C3B2FA; --sky:#223042; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --sheet:#211B2C; --well:#2E263C; --ink:#F3EEFA; --soft:#B5ABC6; --edge:#0E0A15; --rule:#3B3249; --link:#C3B2FA; --sky:#223042; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--sky);color:var(--ink);font:14px/1.4 var(--body)}
+h1,p{margin:0}
+button{font:600 13px/1 var(--body);color:var(--ink);background:none;border:0;border-radius:8px;padding:0 11px;min-height:34px;min-width:34px;cursor:pointer;white-space:nowrap}
+button:hover{background:var(--well)}
+button[aria-pressed="true"]{background:var(--ink);color:var(--sheet)}
+:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+
+#view{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;image-rendering:pixelated}
+#view.drag{cursor:grabbing}
+.sheet{background:var(--sheet);border:2px solid var(--edge);border-radius:12px}
+.card{position:fixed;top:16px;left:16px;max-width:min(360px,calc(100vw - 32px));padding:12px 14px;z-index:2}
+.card h1{font:700 19px/1.2 var(--display);letter-spacing:.2px}
+.card p{color:var(--soft);font-size:13px;margin-top:4px}
+.card .err{color:#C2502F;font-weight:600}
+.bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;padding:6px;z-index:2;max-width:calc(100vw - 32px)}
+.bar .sep{width:1px;align-self:stretch;background:var(--rule);margin:4px 2px}
+.dial{display:flex;align-items:center;gap:6px;padding:0 6px;font:600 13px/1 var(--body);font-variant-numeric:tabular-nums;min-width:72px}
+.dial svg{width:26px;height:26px;flex:none}
+.seg{display:flex;background:var(--well);border-radius:9px;padding:2px}
+.seg button{min-height:30px}
+.hint{position:fixed;right:16px;top:16px;color:var(--soft);font-size:12px;text-align:right;z-index:1;pointer-events:none}
+@media (max-width:640px){
+  .hint{display:none}
+  .card{top:10px;left:10px;padding:10px 12px}
+  .card p{display:none}
+  .bar{bottom:10px}
+}
+</style>
+<canvas id="view" aria-label="One town block: a cottage, a café and a bakery with three trees. Mei walks the garden path. Drag to turn the block." role="img" tabindex="0"></canvas>
+<div class="card sheet">
+  <h1>One block, sprite stacked</h1>
+  <p id="about">The cottage, café and bakery from Agent Town, rebuilt as stacks of flat slices so the block turns to any angle. Mei, the baker, walks the garden path on her own. You can only look.</p>
+</div>
+<p class="hint">Drag to turn · scroll or pinch to zoom<br>← → turn · + − zoom · P pitch · Home resets</p>
+<nav class="bar sheet" aria-label="View">
+  <button id="left" title="Turn left 15° (←)" aria-label="Turn left 15 degrees">⟲</button>
+  <div class="dial" title="0° is the town's own view">
+    <svg viewBox="-13 -13 26 26" aria-hidden="true"><circle r="11.5" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1.5"/><g id="needle"><path d="M0-10 L3.2 0 L-3.2 0Z" fill="#E2564B"/><path d="M0 10 L3.2 0 L-3.2 0Z" fill="currentColor" fill-opacity=".45"/></g></svg>
+    <span id="deg" aria-live="polite">0°</span>
+  </div>
+  <button id="right" title="Turn right 15° (→)" aria-label="Turn right 15 degrees">⟳</button>
+  <button id="home" title="Back to the town's view (Home)">Town view</button>
+  <button id="spin" aria-pressed="false" title="Turn slowly on its own">Auto-turn</button>
+  <span class="sep"></span>
+  <div class="seg" role="group" aria-label="Camera pitch">
+    <button id="p-town" aria-pressed="false" title="squash 0.5, the town's 2:1 isometric pitch">2:1 town</button>
+    <button id="p-steep" aria-pressed="false" title="squash 0.7, looks further down onto the roofs">Steep</button>
+  </div>
+  <span class="sep"></span>
+  <button id="out" title="Zoom out (−)" aria-label="Zoom out">−</button>
+  <button id="in" title="Zoom in (+)" aria-label="Zoom in">+</button>
+</nav>
+<script>/*__DATA__*/</script>
+<script>/*__CORE__*/</script>
+<script>/*__APP__*/</script>

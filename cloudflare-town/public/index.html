@@ -22,7 +22,7 @@
       </div>
       <time class="clock" id="clock" aria-live="off">Day 1, 6:00 AM</time>
       <div class="daybar" id="dayBar" role="img" data-i18n-aria="ob.dayAria" aria-label="Time of day"><i id="dayNow"></i></div>
-      <p class="rate" id="rate" data-i18n="ob.rate" data-i18n-title="ob.rateTitle">1 town minute = 1 real second</p>
+      <p class="rate" id="rate" data-i18n="ob.rate" data-i18n-title="ob.rateTitle">1 real second = 10 town seconds</p>
     </header>
 
     <section class="sheet roster" id="roster" aria-labelledby="rosterTitle">
@@ -72,7 +72,14 @@
         <button type="button" id="labelsBtn" aria-pressed="true">Labels</button>
         <button type="button" id="gridBtn" aria-pressed="false">Grid</button>
       </div>
+      <div class="set" id="cam3dSet" role="group" aria-label="3D camera">
+        <button type="button" id="rotLeft" class="sq" title="Turn left (Q)" aria-label="Turn left">&#10226;</button>
+        <button type="button" id="rotRight" class="sq" title="Turn right (E)" aria-label="Turn right">&#10227;</button>
+        <button type="button" id="pitchBtn" aria-pressed="false" title="Toggle camera tilt (P)">2:1</button>
+        <button type="button" id="resetYaw" title="Reset angle (R)">Town</button>
+      </div>
       <div class="set" role="group" aria-label="Drawing style">
+        <button type="button" data-style="stack" aria-pressed="true">3D</button>
         <button type="button" data-style="cartoon" aria-pressed="false">Cartoon</button>
         <button type="button" data-style="clean" aria-pressed="false">Clean</button>
         <button type="button" data-style="pixel" aria-pressed="false">8-bit</button>
@@ -88,6 +95,8 @@
 
 <div class="loading" id="loading">Opening the town…</div>
 <script src="/engine.js"></script>
+<script src="/stack-models-data.js"></script>
+<script src="/stack-engine.js"></script>
 <script src="/observer.js"></script>
 <script src="/app.js"></script>
 </body>
