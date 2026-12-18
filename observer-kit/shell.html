@@ -7,6 +7,11 @@
         <h1 id="townName">Agent Town</h1>
         <span class="live" id="live"><i></i><span id="liveText" data-i18n="ob.live">Live</span></span>
       </div>
+      <div class="lang-switch" id="langSwitch" role="group" data-i18n-aria="ob.lang" aria-label="Language">
+        <button type="button" id="langEn" lang="en" aria-pressed="true">EN</button>
+        <button type="button" id="langJa" lang="ja" aria-pressed="false">日本語</button>
+        <button type="button" id="langZh" lang="zh-CN" aria-pressed="false">中文</button>
+      </div>
       <time class="clock" id="clock" aria-live="off">Day 1, 6:00 AM</time>
       <div class="daybar" id="dayBar" role="img" data-i18n-aria="ob.dayAria" aria-label="Time of day"><i id="dayNow"></i></div>
       <p class="sky" id="sky" hidden><i id="skyIcon" aria-hidden="true"></i><b id="skyName"></b><span id="skyNote"></span></p>

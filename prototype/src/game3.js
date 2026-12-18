@@ -543,20 +543,22 @@ const SOURCE = {
 
 // ---------- language and look: these change how the town is shown, never how it runs ----------
 function applyLang() {
-  try { document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en'; } catch (e) {}
+  try { document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : LANG === 'ja' ? 'ja' : 'en'; } catch (e) {}
   try { document.title = t('doc.title'); } catch (e) {}
   const each = (attr, fn) => { for (const e of Array.from(document.querySelectorAll('[' + attr + ']'))) fn(e, t(e.getAttribute(attr))); };
   each('data-i18n', (e, s) => { e.textContent = s; });
   each('data-i18n-aria', (e, s) => e.setAttribute('aria-label', s));
   each('data-i18n-title', (e, s) => e.setAttribute('title', s));
-  $('langEn').setAttribute('aria-pressed', String(LANG === 'en')); $('langZh').setAttribute('aria-pressed', String(LANG === 'zh'));
+  $('langEn').setAttribute('aria-pressed', String(LANG === 'en'));
+  $('langJa').setAttribute('aria-pressed', String(LANG === 'ja'));
+  $('langZh').setAttribute('aria-pressed', String(LANG === 'zh'));
   rebuildGround();
   if (UI) { UI.layout(); UI.refresh(); }
 }
 function setLang(l) {
-  LANG = l === 'zh' ? 'zh' : 'en';
+  LANG = l === 'zh' ? 'zh' : l === 'ja' ? 'ja' : 'en';
   try { localStorage.setItem(LANG_KEY, LANG); } catch (e) {}
-  if (LANG === 'zh') loadCjkFont(rebuildGround);
+  if (LANG === 'zh' || LANG === 'ja') loadCjkFont(LANG, rebuildGround);
   applyLang();
 }
 
@@ -580,7 +582,7 @@ function start(data) {
   pixelMode = !!getPA() && initialPixel();
   let d = data && data.res ? data : null;
   if (!d) { try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; } }
-  try { if (!localStorage.getItem(LANG_KEY) && d && (d.lang === 'en' || d.lang === 'zh')) LANG = d.lang; } catch (e) {}
+  try { if (!localStorage.getItem(LANG_KEY) && d && (d.lang === 'en' || d.lang === 'ja' || d.lang === 'zh')) LANG = d.lang; } catch (e) {}
   let ok = false; try { ok = restore(d); } catch (e) { ok = false; }
   if (!ok) { S = freshState(); CLOCK.real = null; }
   (async () => {
@@ -590,11 +592,12 @@ function start(data) {
   applyPixelUI();
   UI = ObserverUI.create(SOURCE);
   $('langEn').addEventListener('click', () => setLang('en'));
+  $('langJa').addEventListener('click', () => setLang('ja'));
   $('langZh').addEventListener('click', () => setLang('zh'));
   $('pixelBtn').addEventListener('click', () => setPixel(!pixelMode));
   $('labelsBtn').addEventListener('click', () => { labelsOn = !labelsOn; $('labelsBtn').setAttribute('aria-pressed', String(labelsOn)); });
   resize(); applyLang();
-  if (LANG === 'zh') loadCjkFont(rebuildGround);
+  if (LANG === 'zh' || LANG === 'ja') loadCjkFont(LANG, rebuildGround);
   if (document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(() => { try { rebuildGround(); } catch (e) {} });
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   window.addEventListener('pagehide', save);

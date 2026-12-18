@@ -1,6 +1,6 @@
 
 // =====================================================================
-// Languages: English and Simplified Chinese.
+// Languages: English, Japanese, and Simplified Chinese.
 // Every visible string lives in STR and is read through t(key, vars).
 // The simulation stores messages as { k: key, v: vars } so that the history and the
 // diaries can be read again in the other language. Text the AI wrote is stored as
@@ -236,9 +236,114 @@ const STR = {
     'd.today': '今天我{list}。', 'd.quiet': '平平静静的一天。', 'd.talked': '我和{list}聊了天。', 'd.coins': '我现在有 {n} 金币。', 'd.coinsUp': '我现在有 {n} 金币（今天多了 {d}）。', 'd.coinsDown': '我现在有 {n} 金币（今天少了 {d}）。',
     'd.news': '今天的新鲜事：{fact}。', 'd.feel': '我现在{mood}。',
   },
+  ja: {
+    'time.am': '午前{h}:{mm}', 'time.pm': '午後{h}:{mm}', 'time.stamp': '{day}日目 {time}', 'time.day': '{day}日目',
+    'sep.comma': '・', 'sep.and': 'と', 'sep.then': '、それから', 'sep.sent': '',
+    'doc.title': 'Agent Town プロトタイプ',
+    'map.apartments': 'メープルアパート', 'map.two': '{a}と{b}の家', 'map.home': '{name}の家', 'map.inside': '{name}は室内で{act}',
+    'sign.ARCADE': 'ゲーム', 'sign.ATM': 'ATM', 'sign.BAKERY': 'パン屋', 'sign.BEACH': 'ビーチ', 'sign.BOOK CAFÉ': 'ブックカフェ', 'sign.BOOKS': '書店',
+    'sign.BUS': 'バス', 'sign.BUS DEPOT': 'バス車庫', 'sign.CAFÉ': 'カフェ', 'sign.CARGO': '貨物', 'sign.CINEMA': '映画館', 'sign.CLUB': 'クラブ',
+    'sign.COLLEGE': '学院', 'sign.DORM': '寮', 'sign.EMERGENCY': '救急', 'sign.ER': '救急', 'sign.FACTORY': '工場', 'sign.FARM': '農場',
+    'sign.FIRE': '消防', 'sign.FISH': '魚市場', 'sign.FLOWERS': '花屋', 'sign.FOR SALE': '売地', 'sign.GARAGE': '整備', 'sign.GROCERY': '食料品',
+    'sign.GYM': 'ジム', 'sign.HALL': 'ホール', 'sign.HANGAR': '格納庫', 'sign.HARBOR': '港', 'sign.HOSPITAL': '病院', 'sign.LAB': '研究室',
+    'sign.LAKE': '湖畔', 'sign.LIBRARY': '図書館', 'sign.MARKET': 'スーパー', 'sign.MARKET HALL': '市場ホール', 'sign.METAL': '金工', 'sign.MUSEUM': '博物館',
+    'sign.NEWS': '売店', 'sign.NOODLES': '麺処', 'sign.OPEN': '営業中', 'sign.PAINT': '画材', 'sign.PARK': '公園', 'sign.PEAK': '山頂',
+    'sign.PETS': 'ペット', 'sign.PLAT 1': '1番線', 'sign.POLICE': '警察', 'sign.POST': '郵便局', 'sign.PRINT': '印刷', 'sign.RECYCLE': 'リサイクル',
+    'sign.REX': 'レックス', 'sign.SCHOOL': '学校', 'sign.SEAFOOD': '海鮮', 'sign.SHOPS': '商店街', 'sign.SITE OFFICE': '現場事務所', 'sign.SOLD': '売却済',
+    'sign.SORTING': '仕分け', 'sign.STATION': '駅', 'sign.STUDY CAFÉ': '勉強カフェ', 'sign.TACOS': 'タコス', 'sign.TEL': '電話', 'sign.TICKETS': '切符',
+    'sign.TOOLS': '工具', 'sign.TOWN': 'タウン', 'sign.VET': '動物病院', 'sign.WATER': '浄水場', 'sign.WOOD': '木工', 'sign.WORKS': '工房',
+    'bs.none': '日常ルーチンのみ。AIには接続していません。', 'bs.checking': 'AI接続を確認中。',
+    'bs.failed': '直近のAI応答に失敗したため、いまは日常ルーチンで動いています。',
+    'bs.waiting': '最初のAI思考を待っています。', 'bs.stale': 'しばらくAI思考がありません。まもなく再試行します。',
+    'bs.pure': '日常ルーチンで生活しています：自分の予定・欲求・習慣に従います。',
+    'bs.ok': 'AI接続済み。大切な瞬間に自分で考えます。',
+    'ui.inColor': 'カラー', 'ui.routine': '日常ルーチン', 'ui.bw': 'モノクロ',
+    'bar.hunger': '空腹', 'bar.energy': '体力', 'bar.social': '交流', 'bar.fun': '楽しさ',
+    'area.Pine Mountains': '松林の山並み', 'area.Pass Road': '峠道', 'area.Meadow': '草原', 'area.Gull Bay': 'カモメ湾', 'area.Fern Forest': 'シダの森', 'area.Campground': 'キャンプ場',
+    'area.Mirror Lake': '鏡湖', 'area.Windy Hill': '風の丘', 'area.Lakeside Grove': '湖畔の林', 'area.Whisper Woods': 'ささやきの森', 'area.Green Acres': '緑の農地', 'area.Silver River': '銀川',
+    'area.Lake Street': '湖通り', 'area.Lakeside Park': '湖畔公園', 'area.Water Works': '浄水場', 'area.Ring Road': '環状道路', 'area.Sunny Beach': 'ひだまり海岸', 'area.Maple Apartments': 'メープルアパート',
+    'area.School Street': '学校通り', 'area.School': '学校', 'area.Library': '図書館', 'area.Lakeview College': 'レイクビュー学院', 'area.Market Street': '市場通り', 'area.Hospital': '病院',
+    'area.Empty lot': '空き地', 'area.Seaside Villas': '海辺の別荘地', 'area.Coast Road': '海岸道路', 'area.Cemetery': '墓地', 'area.Orchard Street': '果樹園通り', 'area.Farm Village': '農村',
+    'area.Old Town Houses': '旧市街の住宅', 'area.Downtown Shops': '中心商店街', 'area.Town Hall': '町役場', 'area.Post Office': '郵便局', 'area.Police': '警察署', 'area.Office Block': 'オフィス街',
+    'area.Bus Depot': 'バスターミナル', 'area.Farm plot': '農地', 'area.Fire Station': '消防署', 'area.Main Avenue': '大通り', 'area.Sunset Desert': '夕焼け砂漠', 'area.Desert Road': '砂漠道路',
+    'area.Garden Houses': '庭園住宅', 'area.House lot': '住宅用地', 'area.Central Park': '中央公園', 'area.Market Square': '市場広場', 'area.Clinic': '診療所', 'area.Bayview Apartments': 'ベイビューアパート',
+    'area.Harbor Street Shops': '港通り商店街', 'area.Harbor': '港', 'area.Wind Farm': '風力発電所', 'area.Solar Field': '太陽光発電所', 'area.Park Street': '公園通り', 'area.Sports Field': '運動場',
+    'area.South Houses': '南住宅街', 'area.Station Shops': '駅前商店', 'area.Harbor Row Houses': '港畔の長屋', 'area.Open Sea': '外海', 'area.Shell Beach': '貝殻海岸', 'area.Waste and Recycling': 'リサイクル場',
+    'area.Workshops': '工房街', 'area.Train Station': '駅', 'area.Factory': '工場', 'area.Oasis': 'オアシス', 'area.Sand Line railway': '砂線鉄道', 'area.South Fields': '南の畑',
+    'area.Kite Hill Woods': '凧の丘の森', 'area.Airfield': '飛行場', 'area.Kite Hill': '凧の丘',
+    'pl.cafe': '街のカフェ', 'pl.grocery': '街のスーパー', 'pl.school': '学校', 'pl.clinic': '診療所',
+    'pl.park': '中央公園', 'pl.pond': '中央公園の池', 'pl.beach': 'ひだまり海岸', 'pl.grove': '湖畔の林',
+    'pl.townhall': '町役場', 'pl.post': '郵便局', 'pl.bakery': '街のパン屋', 'pl.library': '図書館',
+    'pl.market': '市場広場', 'pl.harbor': '港', 'pl.station': '駅', 'pl.sports': '運動場', 'pl.lakeside': '湖畔公園',
+    'pl.street': '大通り', 'pl.home': '自宅', 'pl.town': '街',
+    'pl.downtown': '中心商店街', 'pl.maple_apts': 'メープルアパート', 'pl.old_town': '旧市街の住宅', 'pl.garden_houses': '庭園住宅',
+    'pl.bayview': 'ベイビューアパート', 'pl.south_houses': '南住宅街', 'pl.harbor_row': '港畔の長屋', 'pl.seaside_villas': '海辺の別荘地',
+    'pl.farm_village': '農村', 'pl.harbor_shops': '港通り商店街', 'pl.office_block': 'オフィス街', 'pl.station_shops': '駅前商店',
+    'pl.college': 'レイクビュー学院', 'pl.hospital': '病院', 'pl.police': '警察署', 'pl.fire_station': '消防署',
+    'pl.bus_depot': 'バスターミナル', 'pl.solar_field': '太陽光発電所', 'pl.wind_farm': '風力発電所', 'pl.water_works': '浄水場',
+    'pl.recycling': 'リサイクル場', 'pl.airfield': '飛行場', 'pl.campground': 'キャンプ場', 'pl.cemetery': '墓地',
+    'pl.workshops': '工房街', 'pl.factory': '工場', 'pl.river': '銀川', 'pl.mountains': '松林の山並み',
+    'pl.desert': '夕焼け砂漠', 'pl.oasis': 'オアシス', 'pl.farmland': '緑の農地', 'pl.hills': '丘',
+    'lab.cafe': 'カフェ', 'lab.grocery': 'スーパー', 'lab.school': '学校', 'lab.clinic': '診療所',
+    'lab.park': '中央公園', 'lab.pond': '公園の池', 'lab.beach': 'ひだまり海岸', 'lab.grove': '湖畔の林',
+    'lab.townhall': '町役場', 'lab.post': '郵便局', 'lab.bakery': 'パン屋', 'lab.library': '図書館',
+    'lab.market': '市場広場', 'lab.harbor': '港', 'lab.station': '駅', 'lab.sports': '運動場', 'lab.lakeside': '湖畔公園',
+    'at.cafe': '街のカフェで', 'at.grocery': '街のスーパーで', 'at.school': '学校で', 'at.clinic': '診療所で',
+    'at.park': '中央公園で', 'at.pond': '中央公園の池のほとりで', 'at.beach': 'ひだまり海岸で', 'at.grove': '湖畔の林で',
+    'at.townhall': '町役場で', 'at.post': '郵便局で', 'at.bakery': '街のパン屋で', 'at.library': '図書館で',
+    'at.market': '市場広場で', 'at.harbor': '港で', 'at.station': '駅で', 'at.sports': '運動場で', 'at.lakeside': '湖畔公園で',
+    'at.street': '大通りで', 'at.home': '自宅で', 'at.town': '街で',
+    'at.downtown': '中心商店街で', 'at.maple_apts': 'メープルアパートで', 'at.old_town': '旧市街の住宅で', 'at.garden_houses': '庭園住宅で',
+    'at.bayview': 'ベイビューアパートで', 'at.south_houses': '南住宅街で', 'at.harbor_row': '港畔の長屋で', 'at.seaside_villas': '海辺の別荘地で',
+    'at.farm_village': '農村で', 'at.harbor_shops': '港通り商店街で', 'at.office_block': 'オフィス街で', 'at.station_shops': '駅前商店で',
+    'at.college': 'レイクビュー学院で', 'at.hospital': '病院で', 'at.police': '警察署で', 'at.fire_station': '消防署で',
+    'at.bus_depot': 'バスターミナルで', 'at.solar_field': '太陽光発電所で', 'at.wind_farm': '風力発電所で', 'at.water_works': '浄水場で',
+    'at.recycling': 'リサイクル場で', 'at.airfield': '飛行場で', 'at.campground': 'キャンプ場で', 'at.cemetery': '墓地で',
+    'at.workshops': '工房街で', 'at.factory': '工場で', 'at.river': '銀川のほとりで', 'at.mountains': '松林の山並みで',
+    'at.desert': '夕焼け砂漠で', 'at.oasis': 'オアシスで', 'at.farmland': '緑の農地で', 'at.hills': '丘で',
+    'mood.asleep': '就寝中', 'mood.hungry': 'お腹ぺこぺこ', 'mood.sleepy': '眠い', 'mood.lonely': '少しさみしい', 'mood.cheerful': 'ご機嫌', 'mood.content': '穏やか', 'mood.low': '少ししょんぼり', 'mood.worn': 'くたくた',
+    'rel.stranger': '初対面の人', 'rel.friend': '友だち', 'rel.well': '顔なじみ', 'rel.acq': '知り合い',
+    'role.baker': 'パン職人', 'role.mail carrier': '郵便配達員', 'role.clerk': '店員', 'role.grocer': '八百屋', 'role.barista': 'バリスタ', 'role.teacher': '先生', 'role.nurse': '看護師', 'role.student': '生徒', 'role.fisher': '漁師', 'role.gardener': '庭師',
+    'someone': '誰か', 'p.someone': '誰か',
+    'act.thinking': '次の行動を考え中', 'act.seek': '{who}を探し中', 'act.goHome': '帰宅中', 'act.goWork': '出勤中', 'act.walkTo': '{place}へ移動中',
+    'act.class': '学校で授業中', 'act.mail': '郵便配達中', 'act.fish': '池で釣り中', 'act.work': '{at}{role}の仕事中', 'act.out': '街をぶらぶら中', 'act.talk': '{who}とおしゃべり中',
+    'act.sleep': '自宅で就寝中', 'act.eat_home': '自宅で食事中', 'act.eat_cafe': 'カフェで食事中', 'act.coffee': 'カフェでコーヒー中', 'act.shop': 'スーパーで買い物中', 'act.rest': '自宅で休憩中',
+    'act.relax.park': '中央公園でのんびり中', 'act.relax.pond': '公園の池のほとりでひと休み中', 'act.relax.beach': 'ひだまり海岸を散歩中', 'act.relax.grove': '湖畔の林を散策中',
+    'act.relax.cafe': '街のカフェでくつろぎ中', 'act.relax.grocery': '街のスーパーをぶら見中', 'act.relax.school': '学校を見て回り中', 'act.relax.clinic': '診療所に立ち寄り中',
+    'act.relax.townhall': '町役場広場を散策中', 'act.relax.post': '郵便局に立ち寄り中', 'act.relax.bakery': 'パン屋の香りを楽しんでいます', 'act.relax.library': '図書館で静かに読書中',
+    'act.relax.market': '市場広場の露店を見て回り中', 'act.relax.harbor': '港で船を眺め中', 'act.relax.station': '駅で列車を眺め中', 'act.relax.sports': '運動場でストレッチ中', 'act.relax.lakeside': '鏡湖のほとりを散歩中',
+    'j.is': '{name}は{act}。', 'j.fact': '{fact}。', 'j.told': '{a}が{b}に伝えました：「{fact}」。', 'j.metTalked': '{a}と{b}が初めて出会い、{at}おしゃべりしました。', 'j.line': '{who}：「{line}」',
+    'j.noticed': '{name}は気づきました：{fact}。', 'j.overheard': '{name}は小耳に挟みました：{fact}。', 'j.wasTold': '{name}は聞きました：{fact}。',
+    'j.met': '{a}は{kind}の{b}と知り合いました。', 'j.talked': '{a}は{at}{b}と話しました。',
+    'j.helloNoAnswer': '{name}は{who}に挨拶しましたが、返事はありませんでした。', 'j.choseNot': '{name}は{who}に返事をしませんでした。',
+    'j.rent': '{name}は家賃として{n}コイン払いました。',
+    'mem.sawThat': '自分の目で見ました：{fact}。', 'mem.saidThat': '{who}が言っていました：{fact}。', 'mem.overheard': '{who}が{to}に言うのを聞きました：「{line}」',
+    'mem.sawFirst': '{at}初めて{who}を見かけました。', 'mem.met': '{kind}の{name}と出会いました。', 'mem.noAnswer': '挨拶したけれど、{who}は返事をしてくれませんでした。', 'mem.talked': '{at}{name}と話しました。',
+    'f.bought': '{name}はスーパーで{n}食分の食料を買いました', 'f.bought.me': 'スーパーで{n}食分の食料を買いました',
+    'f.fish': '{name}は池で{n}センチの魚を釣りました', 'f.fish.me': '池で{n}センチの魚を釣りました',
+    'f.friends': '{a}と{b}は仲良しになりました',
+    'seed.scarf': '誰かが{place}のベンチに赤いマフラーを忘れたそうです', 'seed.cake': 'カフェに新作の梅ケーキが出たそうです（{n}コイン）', 'seed.bottle': '手紙の入った瓶が{place}に流れ着いたそうです',
+    'seed.ducklings': '池にカモのヒナが{n}羽いるそうです', 'seed.apples': '今週スーパーのリンゴが{n}コイン安いそうです', 'seed.lantern': '学校が{n}日後に提灯の夕べを計画しているそうです',
+    'seed.checkups': '診療所で今週無料の健康診断をしているそうです', 'seed.nest': '林に卵が{n}個入った鳥の巣があるそうです',
+    'th.bed': 'もう遅い。寝る時間だ。', 'th.nap': '目が閉じてしまいそう。まずひと眠りしよう。', 'th.hungry': 'すごくお腹が空いた。まずはごはん。', 'th.lunch': 'お昼休みだ。',
+    'th.extra': '今日はもう少し仕事を頑張ろう。', 'th.work': '仕事の時間だ。私は{role}だからね。', 'th.eat': '何か食べようかな。', 'th.planned': '空き時間にしようと決めていたことだ。',
+    'th.join': '{a}{b}', 'th.cafeGood': 'カフェで食べるのもよさそう。', 'th.cupboard': '戸棚が空っぽだ。先にスーパーへ行こう。', 'th.eatHome': '家で食べよう。',
+    'th.park': '中央公園でのんびりしたら気分転換になりそう。', 'th.pond': '池のほとりで座って過ごしたいな。', 'th.beach': 'ひだまり海岸で海を見たいな。', 'th.grove': '湖畔の林に今日何かあるかな。',
+    'th.townhall': '町役場の掲示板を見てこよう。', 'th.post': '郵便局に寄ってみようかな。', 'th.bakery': 'ここからでもパン屋のいい香りがする。', 'th.library': '図書館で静かに本を読むのもいいな。',
+    'th.market': '市場広場はいま賑やかだろうな。', 'th.harbor': '港で船を眺めたいな。', 'th.station': '駅まで散歩してみようかな。', 'th.sports': '運動場で新鮮な空気を吸いたいな。', 'th.lakeside': '鏡湖のほとりを歩けば頭もすっきりするはず。',
+    'th.coffee': 'コーヒーを飲んで、誰かと話せたらいいな。', 'th.quiet': '家で静かに過ごす時間が必要だ。', 'th.lowFood': '家の食料が少なくなってきた。', 'th.see': '{who}に会いたいな。', 'th.extraHour': 'もう一時間だけ働こうかな。',
+    'hi.morning': 'おはようございます', 'hi.day': 'こんにちは', 'hi.evening': 'こんばんは',
+    'say.meet0': '{hi}、はじめましてですよね？私は{name}です。', 'say.meet1': '{hi}、お会いできてうれしいです。{name}といいます。', 'say.hiName': '{hi}、{name}！',
+    'say.goodToSee': '{hi}、会えてうれしいよ、{name}。', 'say.howDay': '{hi}。今日はどんな一日ですか？', 'say.hoping': '{hi}、会えるといいなと思っていたんです。',
+    'say.hungry': 'お腹が空いてきて、他のことが考えられないよ。', 'say.tired': '正直なところ、もう寝たい気分です。',
+    'say.morning': '気持ちのいい朝ですね。', 'say.afternoon': '午後はあっという間ですね。', 'say.evening': '穏やかな夜ですね。',
+    'say.guess': '聞いてください。{fact}。', 'say.sawIt': '自分で見たんです：{fact}。', 'say.didYouHear': '聞きましたか？{from}が教えてくれたんですけど、{fact}。',
+    'd.today': '今日は{list}をして過ごした。', 'd.quiet': '静かな一日だった。', 'd.talked': '{list}とおしゃべりした。', 'd.coins': '所持金は{n}コイン。', 'd.coinsUp': '所持金は{n}コイン（今日は+{d}）。', 'd.coinsDown': '所持金は{n}コイン（今日は-{d}）。',
+    'd.news': '今日のニュース：{fact}。', 'd.feel': '今の気分は{mood}。',
+  },
 };
-// Chinese display names and personas. The English ones sit with each resident in DEFS (game1.js) and are copied into STR.en there.
-Object.assign(STR.en, OBSERVER_STR.en); Object.assign(STR.zh, OBSERVER_STR.zh); // the shared observer interface (observer-kit/strings.js)
+// Chinese and Japanese display names and personas. The English ones sit with each resident in DEFS (game1.js) and are copied into STR.en there.
+Object.assign(STR.en, OBSERVER_STR.en); Object.assign(STR.zh, OBSERVER_STR.zh); Object.assign(STR.ja, OBSERVER_STR.ja); // the shared observer interface (observer-kit/strings.js)
 const ZH_RES = {
   mei: { name: '小美', species: '人类', kind: '一位人类面包师', desc: '一位系着珊瑚色围裙的女士', bio: '温暖、节俭，还有一点害羞。每天早上为咖啡馆烤面包，梦想着开一家自己的面包店。', hi: '哦，你好呀。', tics: ['今天第一炉面包烤得不错。', '我老是数自己的金币，老习惯了。'] },
   biscuit: { name: '饼干', species: '柴犬', kind: '一只负责送信的柴犬', desc: '一只戴着藏青色邮差帽的小狗', bio: '开朗、爱打听，一刻也闲不住。满镇子送信，什么消息都听得到。', hi: '嗨嗨嗨！', tics: ['隔着三条街我就闻到刚出炉的面包啦！', '今天的信好多。我最喜欢信了。'] },
@@ -250,6 +355,18 @@ const ZH_RES = {
   nibbles: { name: '小豆丁', species: '仓鼠', kind: '一只在学校上学的小仓鼠', desc: '一只背着书包的小仓鼠', bio: '学校的小学生。对什么都好奇，零花钱一到手就花光，问题一个接一个。', hi: '嗨！', tics: ['你知道吗？猫头鹰的头几乎能转一整圈！', '我想去荡秋千！'] },
   walt: { name: '老沃', species: '人类', kind: '一位年长的人类渔夫', desc: '一位戴着渔夫帽的老人', bio: '一位老渔夫。话少、有耐心，耳朵有点背。把钓到的鱼卖给咖啡馆。', hi: '嗯。你好。', tics: ['镇子还没醒的时候，鱼最爱咬钩。', '啊？大点声。'] },
   hana: { name: '小花', species: '兔子', kind: '一只照料公园花圃的兔子', desc: '一只戴着花环的白兔', bio: '公园的园丁。温柔、大方，容易受惊。每一朵花的名字都叫得出来。', hi: '呀！你好。', tics: ['喷泉边的郁金香今天开了。', '一有大动静我就会吓一跳，没办法。'] },
+};
+const JA_RES = {
+  mei: { name: 'メイ', species: '人間', kind: '人間のパン職人', desc: 'サンゴ色のエプロンをした女性', bio: '温かく倹約家で少し照れ屋。毎朝カフェのためにパンを焼き、いつか自分のパン屋を開くのが夢。', hi: 'あら、こんにちは。', tics: ['今朝の一番釜はよく焼けたわ。', 'ついコインを数えちゃうの、昔からの癖で。'] },
+  biscuit: { name: 'ビスケット', species: '柴犬', kind: '郵便を届ける柴犬', desc: '紺色の配達帽をかぶった子犬', bio: '明るくて噂好き、じっとしていられない性格。街じゅうに手紙を届けるので何でも耳に入る。', hi: 'やっほー！', tics: ['三本先の通りからでも焼きたてパンの匂いがするよ！', '今日も手紙がいっぱい。手紙って大好き！'] },
+  mochi: { name: 'モチ', species: 'ネコ', kind: 'スーパーで働くネコ', desc: 'ローズ色のセーターを着た茶トラ猫', bio: '落ち着いて少し誇り高く、夜になると好奇心旺盛。レジを守りつつ、誰も見ていないとうたた寝。', hi: 'ん。こんにちは。', tics: ['さっきまで気持ちよく寝てたのよ。', 'レジ横の日だまりは私の特等席。'] },
+  tom: { name: 'トム', species: '人間', kind: '人間の八百屋店主', desc: 'サスペンダーと帽子の男性', bio: 'スーパーの店主。飄々としたユーモアがあり倹約家だが、一度信頼すると義理堅い。', hi: 'やあ、こんにちは。', tics: ['今週のリンゴは上物だぞ。誰も聞かないけどな。', '店は勝手には開かないからな。'] },
+  momo: { name: 'モモ', species: 'レッサーパンダ', kind: 'バリスタのレッサーパンダ', desc: '緑のベストを着たレッサーパンダ', bio: 'カフェのバリスタ。おしゃべり好きで親切、一杯ずつ心を込めて淹れる。', hi: 'やあ、こんにちは！', tics: ['梅ティーを飲んでみて、これまでの自信作だよ。', 'みんなのいつもの注文は全部覚えてるんだ。'] },
+  hoot: { name: 'フート教授', species: 'フクロウ', kind: '学校で教える年配のフクロウ', desc: '眼鏡をかけた年配のフクロウ', bio: '学校の先生。忍耐強く几帳面で、丁寧な言葉を好む。夜目が利く。', hi: 'ごきげんよう。', tics: ['整った心は整った一日を生む、が口癖でして。', '今朝の生徒たちは実に元気でしたよ。'] },
+  ines: { name: 'イネス', species: '人間', kind: '人間の看護師', desc: '栗色のボブヘアの看護師', bio: '診療所の看護師。てきぱきと親切で、いつもみんなに水分補給を促している。', hi: 'こんにちは、元気？', tics: ['今日はちゃんとお水を飲んだ？', '診療所が静かなのがいちばんね。'] },
+  nibbles: { name: 'ニブルス', species: 'ハムスター', kind: '学校に通うハムスター', desc: 'ランドセルを背負った小さなハムスター', bio: '学校の生徒。好奇心旺盛で、お小遣いはすぐ使ってしまい、質問が止まらない。', hi: 'やあ！', tics: ['知ってる？フクロウって首がほとんど一周回るんだよ！', 'ブランコに乗りたいな！'] },
+  walt: { name: 'ウォルト', species: '人間', kind: '年配の人間の漁師', desc: '釣り帽をかぶった年配の男性', bio: '老漁師。口数は少なく辛抱強く、少し耳が遠い。釣った魚をカフェに卸している。', hi: 'うむ。こんにちは。', tics: ['街が起きる前が一番よく釣れるんだ。', 'ん？もう少し大きな声で頼む。'] },
+  hana: { name: 'ハナ', species: 'ウサギ', kind: '公園の花壇を手入れするウサギ', desc: '花冠をつけた白ウサギ', bio: '公園の庭師。優しくておおらかだが少し怖がり。どの花の名前も知っている。', hi: 'わっ、こんにちは。', tics: ['噴水のそばのチューリップが今日咲いたんですよ。', '大きな音がするとすぐ驚いちゃうんです。'] },
 };
 
 // ---------- helpers ----------
@@ -287,18 +404,22 @@ function rv(x, lang) {
 const show = e => (e.m ? rv(e.m) : e.text); // a stored item: its message if it has one, else the text as written
 kitText = s => (STR.en['sign.' + s] ? t('sign.' + s) : s); // signs painted on buildings and props
 function initialLang() {
-  try { const v = localStorage.getItem(LANG_KEY); if (v === 'en' || v === 'zh') return v; } catch (e) {}
+  try { const v = localStorage.getItem(LANG_KEY); if (v === 'en' || v === 'ja' || v === 'zh') return v; } catch (e) {}
   const n = (typeof navigator !== 'undefined' && navigator && navigator.language) || '';
-  return /^zh/i.test(n) ? 'zh' : 'en';
+  return /^ja/i.test(n) ? 'ja' : /^zh/i.test(n) ? 'zh' : 'en';
 }
-const FONT_D = "Fredoka, 'Noto Sans SC', sans-serif", FONT_B = "Inter, 'Noto Sans SC', sans-serif"; // canvas text
-let cjkFontAsked = false;
-function loadCjkFont(done) { // Fredoka and Inter have no Chinese glyphs; fetch Noto Sans SC the first time Chinese is shown
-  if (cjkFontAsked) return; cjkFontAsked = true;
+const FONT_D = "Fredoka, 'Noto Sans SC', 'Noto Sans JP', sans-serif", FONT_B = "Inter, 'Noto Sans SC', 'Noto Sans JP', sans-serif"; // canvas text
+const cjkFontsAsked = new Set();
+function loadCjkFont(lang, done) { // Fredoka and Inter have no CJK glyphs; fetch Noto Sans SC / JP the first time Chinese or Japanese is shown
+  if (typeof lang === 'function') { done = lang; lang = LANG; }
+  const family = lang === 'ja' ? 'Noto+Sans+JP' : 'Noto+Sans+SC';
+  const cssFam = lang === 'ja' ? "'Noto Sans JP'" : "'Noto Sans SC'";
+  const sample = lang === 'ja' ? '街のカフェ' : '枫叶街咖啡馆';
+  if (cjkFontsAsked.has(family)) return; cjkFontsAsked.add(family);
   try {
     const head = document.head || (document.getElementsByTagName && document.getElementsByTagName('head')[0]); if (!head) return;
-    const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap';
-    link.onload = () => { try { if (document.fonts && document.fonts.load) Promise.all([document.fonts.load("700 12px 'Noto Sans SC'", '枫叶街咖啡馆'), document.fonts.load("500 12px 'Noto Sans SC'", '小美')]).then(done, done); else done(); } catch (e) {} };
+    const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = `https://fonts.googleapis.com/css2?family=${family}:wght@400;500;700&display=swap`;
+    link.onload = () => { try { if (document.fonts && document.fonts.load) Promise.all([document.fonts.load(`700 12px ${cssFam}`, sample), document.fonts.load(`500 12px ${cssFam}`, sample)]).then(done, done); else done(); } catch (e) {} };
     head.appendChild(link);
   } catch (e) {}
 }

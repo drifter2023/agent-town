@@ -205,7 +205,7 @@ write('styles.css', `/* ${note} */\n${kit('observer.css')}
   .sq{width:30px;font-size:15px}
   .phone-only + .set,.set + .set{margin-left:3px;padding-left:3px}
   .director-cap{padding:5px 10px;font-size:12px}
-  .away{top:134px;left:8px;right:8px;width:auto;transform:none;max-height:calc(100dvh - 235px)}
+  .away{top:164px;left:8px;right:8px;width:auto;transform:none;max-height:calc(100dvh - 260px)}
 }
 @media (prefers-reduced-motion:reduce){.director-dot{animation:none}}
 `);
@@ -217,9 +217,6 @@ const look = `
         <button type="button" data-style="cartoon" aria-pressed="false" data-i18n="app.style.cartoon">Cartoon</button>
         <button type="button" data-style="clean" aria-pressed="false" data-i18n="app.style.clean">Clean</button>
         <button type="button" data-style="pixel" aria-pressed="false" data-i18n="app.style.pixel">8-bit</button>
-      </div>
-      <div class="set lang-set">
-        <button type="button" id="langBtn" data-i18n-title="app.langTitle" aria-label="Language">文A EN</button>
       `;
 const shellHtml = kit('shell.html')
   .replace('<!--LOOK-->', look)

@@ -383,7 +383,17 @@ k:deck/stone=Stone bridge|石桥|street|use
 p:goal=Football goal|足球门|fun|play
 `;
 const JA_NAMES = {
-  'a:pigeons': 'ハト', 'a:crab': 'カニ', 'b:firestation': '消防署', 'b:hospital': '病院', 'b:police': '警察署', 'b:postoffice': '郵便局', 'b:warehouse': '倉庫',
+  'a:butterflies': 'チョウ', 'a:cat-black': '黒猫', 'a:cat-orange': '茶トラ猫', 'a:crab': 'カニ', 'a:dog-shiba': '柴犬', 'a:dog-white': '白い犬', 'a:ducklings': 'カモのヒナ', 'a:pigeons': 'ハト', 'a:seagull': 'カモメ',
+  'b:adobe': '砂漠の日干し家屋', 'b:apartments': 'アパート', 'b:bakery': 'パン屋', 'b:beachhut': 'ビーチハウス', 'b:bookcafe': 'ブックカフェ', 'b:bookshop': '書店',
+  'b:busdepot': 'バスターミナル', 'b:cabin': '山の丸太小屋', 'b:cafe': 'カフェ', 'b:cinema': '映画館', 'b:clinic': '診療所', 'b:cottage': 'コテージ',
+  'b:farm': '農家と納屋', 'b:firestation': '消防署', 'b:florist': '花屋', 'b:gym': 'スポーツジム', 'b:hospital': '病院', 'b:library': '図書館',
+  'b:lighthouse': '灯台', 'b:noodles': '麺処', 'b:petshop': 'ペットショップ', 'b:police': '警察署', 'b:postoffice': '郵便局', 'b:school': '学校',
+  'b:substation': '変電所', 'b:supermarket': 'スーパー', 'b:townhall': '町役場', 'b:trainstation': '駅', 'b:turbine': '風力発電機', 'b:vet': '動物病院',
+  'b:warehouse': '倉庫', 'b:watertower': '給水塔', 'b:windmill': '風車',
+  'c:container': '貨物コンテナ', 'c:crane': '港湾クレーン', 'c:dune': '砂丘', 'c:goal': 'サッカーゴール', 'c:grave': '墓石', 'c:kite': '凧',
+  'c:peak': '山頂', 'c:plane': '小型飛行機', 'c:solar': 'ソーラーパネル', 'c:stack': '工場の煙突', 'c:tank': '貯蔵タンク', 'c:tower': '管制塔',
+  'c:veh/amb': '救急車', 'c:veh/buffer': '車止め', 'c:veh/bus': 'バス', 'c:veh/car': '乗用車', 'c:veh/coach': '客車', 'c:veh/fire': '消防車',
+  'c:veh/loco': '機関車', 'c:veh/police': 'パトカー', 'c:veh/taxi': 'タクシー', 'c:veh/truck': 'トラック', 'c:windsock': '吹き流し',
   'k:banner': 'のぼり旗', 'k:beachhouse': '海の家', 'k:bell': '鐘楼', 'k:block': 'マンション', 'k:block/hotel': 'シーサイドホテル', 'k:block/ward': '病棟',
   'k:boathouse': '艇庫', 'k:boulder': '岩', 'k:buddha': '鎌倉大仏', 'k:car': '車', 'k:car/bus': '路線バス', 'k:cityhall': '市役所',
   'k:deck': '橋', 'k:deck/rail': '鉄橋', 'k:deck/red': '朱塗りの太鼓橋', 'k:deck/road': '道路橋', 'k:deck/stone': '石橋', 'k:deck/walk': '歩道橋', 'k:deck/wood': '木造桟橋',
@@ -401,20 +411,45 @@ const JA_NAMES = {
   'k:train': '列車', 'k:train/enoden': '江ノ電', 'k:train/jr': 'JR横須賀線',
   'k:tree': '木', 'k:tree/bamboo': '竹', 'k:tree/cedar': '杉', 'k:tree/ginkgo': 'イチョウ', 'k:tree/maple': 'モミジ', 'k:tree/niwaki': '庭松',
   'k:tree/oak': 'クスノキ', 'k:tree/olive': '常緑樹', 'k:tree/palm': 'ヤシの木', 'k:tree/pine': '松', 'k:tree/sakura': '桜', 'k:tree/willow': '柳',
-  'k:tunnel': '鉄道トンネル', 'n:bush': '植え込み', 'n:flowerbed': '花壇', 'n:hedge': '生け垣', 'n:potted': '鉢植え',
-  'p:atm': 'ATM', 'p:barrel': '木樽', 'p:bench': 'ベンチ', 'p:bike': '自転車', 'p:bikerack': '駐輪場', 'p:buoy': 'ブイ', 'p:busstop': 'バス停',
-  'p:cafetable': 'カフェテーブル', 'p:crate': '木箱', 'p:deckchair': 'デッキチェア', 'p:forsale': '売地看板', 'p:fruitstand': '青果露店', 'p:goal': 'サッカーゴール',
-  'p:haybale': '干し草', 'p:icecream': 'アイス屋台', 'p:lifeguard': '監視塔', 'p:noticeboard': '掲示板', 'p:postbox': '郵便ポスト', 'p:sandwich': '立て看板',
-  'p:scarecrow': 'かかし', 'p:scooter': 'スクーター', 'p:slide': 'すべり台', 'p:swing': 'ブランコ', 'p:tent': 'テント', 'p:ticket': '券売機', 'p:vending': '自動販売機',
-  'z:ambulance': '救急車', 'z:ambulance-bay': '救急車入口', 'z:bandstand': '野外ステージ', 'z:basketball-court': 'バスケコート', 'z:bleachers': '観覧席',
-  'z:camp-circle': '焚き火サークル', 'z:canoe': 'カヌー', 'z:climbing-frame': 'ジャングルジム', 'z:clothesline': '物干し', 'z:containers': 'コンテナ',
-  'z:crate-stack': '木箱の山', 'z:deer': 'シカ', 'z:farm-stand': '直売所', 'z:fire-engine': '消防車', 'z:flag-plaza': '旗広場', 'z:flagpole': '旗竿',
-  'z:forklift': 'フォークリフト', 'z:garden': '家庭菜園', 'z:gazebo': 'あずまや', 'z:grand-fountain': '大噴水', 'z:harbor-crane': '港湾クレーン',
-  'z:helipad': 'ヘリポート', 'z:heron': 'サギ', 'z:hospital-sign': '病院看板', 'z:market-tent': '市場テント', 'z:net-rack': '漁網干し',
-  'z:picnic-table': 'ピクニックテーブル', 'z:police-box': '交番', 'z:pumpkins': 'カボチャ畑', 'z:recovery-garden': '癒やしの庭', 'z:rowboat': '手漕ぎボート',
-  'z:sandbox': '砂場', 'z:sandcastle': '砂の城', 'z:school-bus': 'スクールバス', 'z:seafood-shack': '海鮮食堂', 'z:seesaw': 'シーソー', 'z:statue': '町の猫像',
+  'k:tunnel': '鉄道トンネル',
+  'n:bamboo': '竹', 'n:bush': '植え込み', 'n:cactus': 'サボテン', 'n:flowerbed': '花壇', 'n:hedge': '生け垣', 'n:lilypads': 'スイレン',
+  'n:mushrooms': 'キノコ', 'n:palm': 'ヤシの木', 'n:potted': '鉢植え', 'n:reeds': 'アシ', 'n:rock': '岩',
+  'n:tree-blossom': '花の木', 'n:tree-maple': '紅葉したカエデ', 'n:tree-pine': '松の木', 'n:tree-round': '広葉樹', 'n:tree-snowpine': '雪化粧の松',
+  'p:atm': 'ATM', 'p:barrel': '木樽', 'p:beachumbrella': 'ビーチパラソル', 'p:bench': 'ベンチ', 'p:benchcat': '猫のいるベンチ',
+  'p:bike': '自転車', 'p:bikerack': '駐輪場', 'p:birdhouse': '巣箱', 'p:boat': '小舟', 'p:buoy': 'ブイ', 'p:busstop': 'バス停',
+  'p:cafetable': 'カフェテーブル', 'p:campfire': '焚き火', 'p:cone': 'カラーコーン', 'p:crate': '木箱', 'p:deckchair': 'デッキチェア',
+  'p:doghouse': '犬小屋', 'p:foodtruck': 'キッチンカー', 'p:forsale': '売地看板', 'p:fountain': '噴水', 'p:fruitstand': '青果露店',
+  'p:goal': 'サッカーゴール', 'p:haybale': '干し草', 'p:hydrant': '消火栓', 'p:icecream': 'アイス屋台', 'p:lifeguard': '監視塔',
+  'p:noticeboard': '掲示板', 'p:petbowl': 'ペットボウル', 'p:phonebooth': '電話ボックス', 'p:postbox': '郵便ポスト', 'p:recycling': 'リサイクル箱',
+  'p:sandwich': '立て看板', 'p:scarecrow': 'かかし', 'p:scooter': 'スクーター', 'p:signpost': '道しるべ', 'p:slide': 'すべり台',
+  'p:streetlight': '街灯', 'p:swing': 'ブランコ', 'p:tent': 'テント', 'p:ticket': '券売機', 'p:vending': '自動販売機',
+  'z:ambulance': '救急車', 'z:ambulance-bay': '救急車入口', 'z:arcade': 'ゲームセンター', 'z:bandstand': '野外ステージ', 'z:basketball-court': 'バスケコート',
+  'z:berry-bush': 'ベリーの茂み', 'z:bleachers': '観覧席', 'z:boathouse': '艇庫', 'z:brick-pile': '建築資材', 'z:bungalow': '平屋住宅',
+  'z:cable-lift': 'ロープウェイ', 'z:cafe-terrace': 'カフェテラス', 'z:camel': 'ラクダ', 'z:camp-circle': '焚き火サークル', 'z:canoe': 'カヌー',
+  'z:car': '駐車中の車', 'z:cave': '洞窟', 'z:chapel': 'チャペル', 'z:chicken-coop': '鶏小屋', 'z:city-bus': '路線バス',
+  'z:clarifier': '浄水池', 'z:climbing-frame': 'ジャングルジム', 'z:clock-tower': '時計台', 'z:clothesline': '物干し', 'z:construction-site': '工事現場',
+  'z:containers': 'コンテナ', 'z:control-tower': '管制塔', 'z:corn': 'トウモロコシ畑', 'z:corner-shop': '角の商店', 'z:cow': '乳牛',
+  'z:crane': 'タワークレーン', 'z:crate-stack': '木箱の山', 'z:crossing-gate': '踏切遮断機', 'z:deer': 'シカ', 'z:desert-well': '砂漠の井戸',
+  'z:digger': 'ショベルカー', 'z:dock': '湖畔の桟橋', 'z:dunes': '砂丘群', 'z:factory': '工場', 'z:fallen-log': '苔むした倒木',
+  'z:farm-fence': '農場の柵', 'z:farm-stand': '直売所', 'z:fenced-lot': '囲いのある空き地', 'z:fire-engine': '消防車', 'z:fishing-boat': '漁船',
+  'z:fishing-spot': '釣りスポット', 'z:flag-plaza': '旗広場', 'z:flagpole': '旗竿', 'z:flower-arch': 'バラのアーチ', 'z:footbridge': '木造歩道橋',
+  'z:forklift': 'フォークリフト', 'z:garbage-truck': '回収車', 'z:garden': '家庭菜園', 'z:gazebo': 'あずまや', 'z:grand-fountain': '大噴水',
+  'z:greenhouse': '温室', 'z:harbor-crane': '港湾クレーン', 'z:headstones': '古い墓石', 'z:helicopter': '救助ヘリ', 'z:helipad': 'ヘリポート',
+  'z:heron': 'サギ', 'z:hospital-sign': '病院看板', 'z:islet': '小島', 'z:kiosk': '新聞売店', 'z:locomotive': '機関車',
+  'z:mailbox': '郵便受け', 'z:mall-corner': 'ショッピングモール', 'z:market-hall': '市場ホール', 'z:market-tent': '市場テント', 'z:mesa': '赤い台地',
+  'z:museum': '博物館', 'z:neon-sign': 'ネオン看板', 'z:net-rack': '漁網干し', 'z:oasis-pool': 'オアシスの泉', 'z:observatory': '天文台',
+  'z:office-tower': 'オフィスビル', 'z:old-oak': '大きな古木', 'z:peak': '雪山', 'z:peak-small': '岩峰', 'z:pharmacy': '薬局',
+  'z:picket-fence': '白い木柵', 'z:picnic-table': 'ピクニックテーブル', 'z:pier': '長い桟橋', 'z:pine-cluster': '松林', 'z:plane': '小型飛行機',
+  'z:police-box': '交番', 'z:pond-bridge': '庭園の橋', 'z:prickly-pear': 'ウチワサボテン', 'z:pumpkins': 'カボチャ畑', 'z:pylon': '送電鉄塔',
+  'z:ranger-tower': '森林監視塔', 'z:rapids': '急流', 'z:recovery-garden': '癒やしの庭', 'z:recycling-yard': 'リサイクル場', 'z:rock-arch': '天然の石アーチ',
+  'z:rock-pool': '潮だまり', 'z:row-houses': '連棟住宅', 'z:rowboat': '手漕ぎボート', 'z:sandbox': '砂場', 'z:sandcastle': '砂の城',
+  'z:school-bus': 'スクールバス', 'z:school-gate': '校門', 'z:seafood-shack': '海鮮食堂', 'z:seesaw': 'シーソー', 'z:silo': '穀物サイロ',
+  'z:site-office': '現場事務所', 'z:snowman': '雪だるま', 'z:solar-array': 'ソーラーパネル', 'z:sold-sign': '売却済み看板', 'z:sports-field': 'サッカー場',
+  'z:statue': '町の猫像', 'z:stepping-stones': '飛び石', 'z:stone-bridge': '石橋', 'z:storage-tank': '貯蔵タンク', 'z:street-arch': '商店街アーチ',
   'z:street-clock': '時計塔', 'z:sunflowers': 'ヒマワリ', 'z:surf-rack': 'サーフボード置き場', 'z:survey-stakes': '測量杭', 'z:swan-boat': 'スワンボート',
-  'z:tiki-bar': 'ビーチバー', 'z:topiary': 'トピアリー', 'z:tractor': 'トラクター', 'z:trail-sign': '道標', 'z:workshop': '工房',
+  'z:thicket': '深い森', 'z:tiki-bar': 'ビーチバー', 'z:topiary': 'トピアリー', 'z:tractor': 'トラクター', 'z:trail-sign': '道標',
+  'z:train-car': '客車', 'z:treehouse': 'ツリーハウス', 'z:villa': '海辺の別荘', 'z:waterfall': '滝', 'z:watermill': '水車小屋',
+  'z:willow': 'しだれ柳', 'z:windpump': '風車ポンプ', 'z:windsock': '吹き流し', 'z:workshop': '工房',
 };
 const CAT = {}; // key -> entry
 TABLE.trim().split('\n').forEach(row => {
@@ -500,7 +535,7 @@ const within = (m, from, to) => (from <= to ? m >= from && m < to : m >= from ||
 const sunPct = m => { const h = m / 60; return h <= 6 || h >= 18.5 ? 0 : Math.round(Math.sin((h - 6) / 12.5 * Math.PI) * 100); };
 
 function describe(o, ctx) {
-  const lang = ctx.lang || 'en', e = entry(o) || { key: keyOf(o), building: o.t === 'b', en: (o.b && o.b.name) || 'Object', zh: '物品', cat: 'thing', beh: 'plain' };
+  const lang = ctx.lang || 'en', e = entry(o) || { key: keyOf(o), building: o.t === 'b', en: (o.b && o.b.name) || 'Object', zh: '物品', ja: 'オブジェクト', cat: 'thing', beh: 'plain' };
   const L = (k, v) => fmt(lang, k, v), min = ctx.minute, tm = m => (ctx.time ? ctx.time(((m % 1440) + 1440) % 1440) : String(m));
   const call = (f, d) => { const v = ctx[f] ? ctx[f](o) : null; return v == null ? d : v; };
   const out = { key: e.key, building: e.building, name: call('title', null) || e[lang] || e.en, type: e[lang] || e.en, category: L(e.cat), place: call('place', ''), tone: 'idle', status: '', peopleLabel: '', people: [], note: '' };

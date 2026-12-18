@@ -171,13 +171,13 @@ const DEFS = [
 ];
 const DEF = {}; DEFS.forEach(d => { DEF[d.id] = d; });
 const IDS = DEFS.map(d => d.id);
-DEFS.forEach(d => { // persona text for the string table: English from DEFS above, Chinese from ZH_RES in i18n.js
-  const z = ZH_RES[d.id] || {}; d.zh = z.name || d.name;
-  for (const f of ['species', 'kind', 'desc', 'bio', 'hi']) { STR.en[`r.${d.id}.${f}`] = d[f]; if (z[f]) STR.zh[`r.${d.id}.${f}`] = z[f]; }
-  d.tics.forEach((s, i) => { STR.en[`r.${d.id}.tic${i}`] = s; if (z.tics && z.tics[i]) STR.zh[`r.${d.id}.tic${i}`] = z.tics[i]; });
+DEFS.forEach(d => { // persona text for the string table: English from DEFS above, Chinese/Japanese from ZH_RES/JA_RES in i18n.js
+  const z = ZH_RES[d.id] || {}, j = JA_RES[d.id] || {}; d.zh = z.name || d.name; d.ja = j.name || d.name;
+  for (const f of ['species', 'kind', 'desc', 'bio', 'hi']) { STR.en[`r.${d.id}.${f}`] = d[f]; if (z[f]) STR.zh[`r.${d.id}.${f}`] = z[f]; if (j[f]) STR.ja[`r.${d.id}.${f}`] = j[f]; }
+  d.tics.forEach((s, i) => { STR.en[`r.${d.id}.tic${i}`] = s; if (z.tics && z.tics[i]) STR.zh[`r.${d.id}.tic${i}`] = z.tics[i]; if (j.tics && j.tics[i]) STR.ja[`r.${d.id}.tic${i}`] = j.tics[i]; });
 });
 // the name on screen follows the language; a resident renamed in a save from before the observer edition keeps that name
-function dispName(id, lang) { const d = DEF[id], r = S && S.res[id]; if (!d) return String(id); if (r && r.name !== d.name) return r.name; return (lang || LANG) === 'zh' ? d.zh : d.name; }
+function dispName(id, lang) { const d = DEF[id], r = S && S.res[id]; if (!d) return String(id); if (r && r.name !== d.name) return r.name; const l = lang || LANG; return l === 'zh' ? d.zh : l === 'ja' ? d.ja : d.name; }
 const AI_IDS = ['mei', 'tom', 'hana', 'hoot']; // residents whose AI brain may wake up when one is available
 const homeSpots = d => HOMES[d.home].spots;
 
@@ -247,7 +247,7 @@ const OTHER_PLACE = { park: 'beach', beach: 'pond', pond: 'lakeside', cafe: 'bak
 const driftNum = n => { const v = +n; return String(rnd() < 0.5 ? v * 10 : Math.max(1, v + (rnd() < 0.5 ? -1 : 1) * (1 + Math.floor(rnd() * Math.max(2, v / 3))))); };
 function driftText(text) { // retellings drift: a number changes, or a place gets mixed up (plain text, either language)
   if (/\d+/.test(text)) return text.replace(/\d+/, driftNum);
-  for (const lang of ['en', 'zh']) for (const k in OTHER_PLACE) { const a = regionName(k, lang); if (text.includes(a)) return text.replace(a, regionName(OTHER_PLACE[k], lang)); }
+  for (const lang of ['en', 'ja', 'zh']) for (const k in OTHER_PLACE) { const a = regionName(k, lang); if (text.includes(a)) return text.replace(a, regionName(OTHER_PLACE[k], lang)); }
   return text;
 }
 function driftMsg(m) { // the same drift on a stored message: change its number, or swap its place

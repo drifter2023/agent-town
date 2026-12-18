@@ -124,7 +124,7 @@ function create(A) {
       put(box, [head, now, needs, pals, facts, el('h4', 'past', t('ob.before'))]); st.who = { h, sub, doing, mind, bars, vals, mood, src, tags, bonds };
     });
     const w = st.who; text(w.h, d.name); text(w.sub, d.sub); text(w.doing, d.act); text(w.mind, d.mind ? t('ob.mind') + ': ' + d.mind : ''); w.mind.hidden = !d.mind;
-    w.tags.hidden = !d.mood && !d.source; text(w.mood, d.mood || ''); w.mood.className = 'mood ' + String(d.mood || '').toLowerCase(); w.mood.hidden = !d.mood;
+    w.tags.hidden = !d.mood && !d.source; text(w.mood, d.mood || ''); w.mood.className = 'mood ' + String(d.moodKey || d.mood || '').toLowerCase(); w.mood.hidden = !d.mood;
     w.src.hidden = !d.source; if (d.source) { text(w.src, t('ob.mind.' + d.source)); w.src.className = 'src ' + d.source; w.src.setAttribute('title', t('ob.mindTitle.' + d.source)); }
     (d.friends || []).forEach((f, i) => { const b = w.bonds[i]; if (!b) return; text(b.n, f.name); text(b.k, f.tier); b.i.style.width = f.v + '%'; b.i.style.background = f.color; });
     d.needs.forEach((n, i) => { const b = w.bars[i], v = Math.round(n.v); text(b.lb, n.label); text(b.v, String(v)); b.i.style.width = v + '%'; b.w.className = 'need' + (v < 30 ? ' low' : ''); });

@@ -26,4 +26,11 @@ q = open('zh-CN', { 'agent-town-proto-v2': JSON.stringify(old) });
 assert(q.T.S.tick === old.tick && q.T.S.v === 3 && !('meId' in q.T.S) && !('wishes' in q.T.S) && !('speed' in q.T.S), 'a save from the playable edition loads at the very minute it was left, without its owner, wishes or speed');
 let err = 0; try { for (let i = 0; i < 1500; i++) q.T.advance(1); q.T.UI.follow('tom'); q.T.setLang('en'); q.T.setLang('zh'); } catch (e) { err++; console.log(e.stack.split('\n').slice(0, 4).join(' | ')); }
 assert(err === 0 && q.T.IDS.every(id => q.T.S.res[id].diary.length > 0), 'the old town keeps running for a day in Chinese with no errors; Tom\'s diary: ' + q.T.S.res.tom.diary.length + ' page(s)');
+p = open('ja-JP');
+assert(p.T.lang === 'ja' && text(p, 'clock') === '1日目 午前6:00' && /メイ/.test(text(p, 'people')) && /パン職人/.test(text(p, 'people')), 'a Japanese browser opens in Japanese: ' + text(p, 'clock'));
+assert(p.root.lang === 'ja' && fontLinks(p).length === 1 && /^https:\/\/fonts\.googleapis\.com\/css2\?family=Noto\+Sans\+JP/.test(fontLinks(p)[0]) && p.els.langJa.attrs['aria-pressed'] === 'true' && p.els.langEn.attrs['aria-pressed'] === 'false', 'Japanese loads Noto Sans JP and marks 日本語 as active');
+p.els.langZh.fire('click');
+assert(p.T.lang === 'zh' && p.store.get('agent-town-lang') === 'zh' && p.els.langZh.attrs['aria-pressed'] === 'true', 'panel switcher changes from Japanese to Chinese and saves');
+p.els.langJa.fire('click');
+assert(p.T.lang === 'ja' && p.store.get('agent-town-lang') === 'ja' && p.els.langJa.attrs['aria-pressed'] === 'true', 'panel switcher changes back to Japanese and saves');
 console.log(process.exitCode ? 'RESULT: FAILURES' : 'RESULT: ALL PASSED');

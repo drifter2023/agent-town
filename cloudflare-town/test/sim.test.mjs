@@ -364,7 +364,7 @@ console.log(`[10/${STEPS}] AI mind in the Durable Object: never blocks, never ov
 // 11. The page: view controls only, and a tooltip for everything on the Kamakura map
 const pub = f => fs.readFileSync(new URL('../public/' + f, import.meta.url), 'utf8'), page = pub('index.html'), app = pub('app.js');
 const controls = [...page.matchAll(/<(button|input|select|textarea|form)\b([^>]*)>/g)].map(m => [m[1], (m[2].match(/id="([^"]+)"/) || m[2].match(/data-style="([^"]+)"/) || [])[1]]);
-const allowed = ['freeCam', 'tabTown', 'tabWho', 'more', 'chaseStop', 'openRoster', 'openBook', 'watchBtn', 'awayClose', 'zoomOut', 'zoomIn', 'zoomFit', 'labelsBtn', 'gridBtn', 'cartoon', 'clean', 'pixel', 'langBtn', 'hidePanels'];
+const allowed = ['langEn', 'langJa', 'langZh', 'freeCam', 'tabTown', 'tabWho', 'more', 'chaseStop', 'openRoster', 'openBook', 'watchBtn', 'awayClose', 'zoomOut', 'zoomIn', 'zoomFit', 'labelsBtn', 'gridBtn', 'cartoon', 'clean', 'pixel', 'hidePanels'];
 assert.deepEqual(controls.map(c => c[1]).sort(), allowed.sort());
 assert.ok(controls.every(c => c[0] === 'button'));
 assert.ok(!/method:\s*['"](POST|PUT|PATCH|DELETE)/i.test(app) && !/whisper|wish|\/tick|\/talk/i.test(app + page));
@@ -707,7 +707,9 @@ assert.ok(viewResidents(sim, DEFAULT_PLAN).every(r => r.activity && r.state));
       for (const k of enKeys) assert.equal(holes(tbl[lg][k]), holes(tbl.en[k]), `matching placeholders for ${lg}.${k}`);
     }
   }
-  assert.equal(I18n.next('en'), 'zh'); assert.equal(I18n.next('zh'), 'ja'); assert.equal(I18n.next('ja'), 'en');
+  assert.equal(I18n.next('en'), 'ja'); assert.equal(I18n.next('ja'), 'zh'); assert.equal(I18n.next('zh'), 'en');
+  assert.match(page, /class="lang-switch" id="langSwitch"[\s\S]*id="langEn"[\s\S]*id="langJa"[\s\S]*id="langZh"/, 'EN / 日本語 / 中文 switcher lives inside the top-left panel');
+  assert.ok(!page.includes('id="langBtn"'), 'no duplicate dock language button');
   assert.equal(I18n.detect({ getItem: () => null }, 'ja-JP', ''), 'ja');
   assert.equal(I18n.detect({ getItem: () => null }, 'zh-CN', ''), 'zh');
   assert.equal(I18n.detect({ getItem: () => 'ja' }, 'en-US', ''), 'ja');
@@ -715,11 +717,25 @@ assert.ok(viewResidents(sim, DEFAULT_PLAN).every(r => r.activity && r.state));
   for (const z of DEFAULT_PLAN.zones) {
     assert.ok(I18n.place('zh', z.label) !== z.label && I18n.place('ja', z.label) !== z.label, `zone "${z.label}" has zh and ja names`);
   }
+  for (const [k, entry] of Object.entries(Lens.CAT)) {
+    if (k !== 'p:atm') assert.notEqual(entry.ja, entry.en, `TownLens entry ${k} has a Japanese name`);
+  }
   for (const lg of ['zh', 'ja']) {
     const descs = W.OBJ.filter(o => !o.skip).map(o => Lens.describe(o, { lang: lg, minute: 720, time: m => I18n.time(lg, m), place: () => I18n.place(lg, 'Kamakura') }));
     assert.ok(descs.every(d => d.name && d.type && d.category && d.status));
     const jpSample = Lens.describe(W.OBJ.find(o => Lens.keyOf(o) === 'k:buddha'), { lang: 'ja', minute: 720, time: m => I18n.time('ja', m), place: () => '鎌倉' });
     assert.equal(jpSample.name, '鎌倉大仏');
+    assert.notEqual(I18n.weatherLabel(lg, 'Cloudy night'), 'Cloudy night');
+    assert.notEqual(I18n.journal(lg, 'Mei and Tom talked about melon pan at Komachi-dori Shops.'), 'Mei and Tom talked about melon pan at Komachi-dori Shops.');
+    assert.notEqual(I18n.journal(lg, 'Mei told Tom at Komachi-dori Shops: "The first harvest at Jomyoji is sweet this year."'), 'Mei told Tom at Komachi-dori Shops: "The first harvest at Jomyoji is sweet this year."');
+    assert.notEqual(I18n.journal(lg, 'Tea tasting at Jomyoji Tea Garden (3 attended: Mei, Tom, Hana).'), 'Tea tasting at Jomyoji Tea Garden (3 attended: Mei, Tom, Hana).');
+    assert.notEqual(I18n.journal(lg, 'Day 12: sunny, sea breeze · Tea tasting (3) · 14 conversations · Closer: Mei & Tom (friends).'), 'Day 12: sunny, sea breeze · Tea tasting (3) · 14 conversations · Closer: Mei & Tom (friends).');
+    assert.notEqual(I18n.thought(lg, 'Steady hands, one thing after another.', 'routine'), 'Steady hands, one thing after another.');
+    assert.equal(I18n.thought(lg, 'AI free-form thought stays untouched.', 'ai'), 'AI free-form thought stays untouched.');
+    assert.notEqual(I18n.diary(lg, 'It was only work and home today. That was enough for one day.', 'routine'), 'It was only work and home today. That was enough for one day.');
+    assert.equal(I18n.diary(lg, 'AI free-form diary stays untouched.', 'ai'), 'AI free-form diary stays untouched.');
+    assert.notEqual(I18n.fact(lg, 'Mei works as a baker at Yukinoshita Cafés.'), 'Mei works as a baker at Yukinoshita Cafés.');
+    for (const evTxt of Object.keys(I18n.EVENT_TEXT)) assert.notEqual(I18n.journal(lg, evTxt), evTxt);
   }
   assert.equal(Aw.formatElapsed(120, 'zh'), '已过去 2 小时');
   assert.equal(Aw.formatElapsed(120, 'ja'), '2時間が経過');

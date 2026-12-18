@@ -4,10 +4,10 @@
 const TownI18n = (() => {
 'use strict';
 
-const LANGS = ['en', 'zh', 'ja'];
-const HTML_LANG = { en: 'en', zh: 'zh-CN', ja: 'ja' };
-const BTN_LABEL = { en: '文A EN', zh: '文A 中文', ja: '文A 日本語' };
-const LANG_NAME = { en: 'English', zh: '中文', ja: '日本語' };
+const LANGS = ['en', 'ja', 'zh'];
+const HTML_LANG = { en: 'en', ja: 'ja', zh: 'zh-CN' };
+const BTN_LABEL = { en: 'EN', ja: '日本語', zh: '中文' };
+const LANG_NAME = { en: 'English', ja: '日本語', zh: '中文' };
 const FONT_URL = {
   zh: 'https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap',
   ja: 'https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&display=swap',
@@ -27,7 +27,7 @@ const UI = {
     'app.style.clean': 'Clean',
     'app.style.pixel': '8-bit',
     'app.styleAria': 'Drawing style',
-    'app.langTitle': 'Switch language (EN / 中文 / 日本語)',
+    'app.langTitle': 'Switch language (EN / 日本語 / 中文)',
     'app.langAria': 'Language: {name}. Click to switch.',
     'app.awayTitle': 'While you were away',
     'app.awayDismiss': 'Dismiss',
@@ -88,7 +88,7 @@ const UI = {
     'app.style.clean': '简洁',
     'app.style.pixel': '8位像素',
     'app.styleAria': '画风',
-    'app.langTitle': '切换语言（EN / 中文 / 日本語）',
+    'app.langTitle': '切换语言（EN / 日本語 / 中文）',
     'app.langAria': '当前语言：{name}，点击切换。',
     'app.awayTitle': '你离开的这段时间',
     'app.awayDismiss': '关闭',
@@ -149,7 +149,7 @@ const UI = {
     'app.style.clean': 'クリーン',
     'app.style.pixel': '8ビット',
     'app.styleAria': '描画スタイル',
-    'app.langTitle': '言語を切替（EN / 中文 / 日本語）',
+    'app.langTitle': '言語を切替（EN / 日本語 / 中文）',
     'app.langAria': '言語：{name}（クリックで切替）',
     'app.awayTitle': '留守中の出来事',
     'app.awayDismiss': '閉じる',
@@ -290,6 +290,9 @@ const PLACES = {
   'Footpath': ['步道', '小道'],
   'Open ground': ['空地', '空き地'],
   'Empty lot': ['空地', '空き地'],
+  'an empty lot': ['空地', '空き地'],
+  'home': ['家', '自宅'],
+  'Kamakura (Station – Yuigahama)': ['镰仓（车站—由比滨）', '鎌倉（鎌倉駅〜由比ヶ浜）'],
 };
 
 const ROLES = {
@@ -330,8 +333,17 @@ const WEATHER_LBL = {
   'Clear night': ['晴夜', '快晴の夜'],
   'Sea breeze': ['海风', '海風'],
   'Overcast': ['多云', 'くもり'],
+  'Cloudy night': ['多云之夜', '曇りの夜'],
   'Light rain': ['小雨', '小雨'],
   'Sakura drift': ['樱花飘落', '桜吹雪'],
+};
+
+const WEATHER_SUM = {
+  'sunny': ['晴朗', '晴れ'],
+  'sea breeze': ['海风', '海風'],
+  'overcast': ['多云', 'くもり'],
+  'light rain': ['小雨', '小雨'],
+  'sakura drift': ['樱花飘落', '桜吹雪'],
 };
 
 const EVENTS = {
@@ -345,6 +357,148 @@ const EVENTS = {
   'Windsurf race': ['帆板比赛', 'ウインドサーフィン大会'],
   'Fireworks over the bay': ['海湾烟花', '由比ヶ浜の花火'],
   'Bon dance': ['盂兰盆舞', '盆踊り'],
+};
+
+const EVENT_TEXT = {
+  'The morning fish auction opens at the Harbor Fish Market.': ['海港鱼市的早市鱼拍开场了。', '漁港マーケットで朝の魚せりが始まりました。'],
+  'Riders practise yabusame archery at Tsurugaoka Hachimangu.': ['骑手们在鹤冈八幡宫演练流镝马射箭。', '鶴岡八幡宮で流鏑馬の稽古が始まりました。'],
+  'Hokokuji serves matcha in the bamboo grove this afternoon.': ['今天下午报国寺在竹林中奉上抹茶。', '今日の午後、報国寺の竹林で抹茶が振る舞われています。'],
+  'Lantern evening begins on Komachi-dori.': ['小町通的提灯之夜开始了。', '小町通りで提灯ナイトが始まりました。'],
+  'Story hour starts at the Kamakura Library.': ['镰仓图书馆的故事时光开始了。', '鎌倉図書館でおはなし会が始まりました。'],
+  'Neighbours meet for a clean-up on Yuigahama Beach.': ['街坊们在由比滨海滩集合开展净滩活动。', '住民たちが由比ヶ浜でビーチクリーンを始めました。'],
+  'The first harvest is poured at the Jomyoji Tea Garden.': ['净妙寺茶园正在冲泡今年的新茶。', '浄妙寺茶園で今年の新茶が振る舞われています。'],
+  'Sails line up for a race off Zaimokuza Beach.': ['材木座海滩外海的帆板正排开阵势准备比赛。', '材木座海岸の沖でウインドサーフィン大会の帆が並びました。'],
+  'Fireworks go up over Yuigahama Bay.': ['由比滨湾上空绽放起烟花。', '由比ヶ浜湾の夜空に花火が上がりました。'],
+  'Drums call everyone to the Bon dance at Yuigahama Beach Park.': ['鼓声响起，大家齐聚由比滨海滨公园跳起盂兰盆舞。', '太鼓の音が響き、由比ヶ浜海浜公園で盆踊りが始まりました。'],
+};
+
+const EVENT_MEMORIES = {
+  'The whitebait at the auction sold out in ten minutes.': ['鱼拍上的银鱼十分钟就卖光了。', '朝の魚せりのしらすは10分で売り切れたそうです。'],
+  'A rider at Hachimangu hit all three targets.': ['八幡宫的一位骑手三箭全中靶心。', '鶴岡八幡宮の騎手が3つの的すべてを射抜いたそうです。'],
+  'The matcha at Hokokuji tastes better than any in town.': ['报国寺的抹茶比镇上别处的都香醇。', '報国寺の抹茶は街一番のおいしさだそうです。'],
+  'Komachi-dori was all red lanterns last time.': ['上次提灯之夜，小町通挂满了红灯笼。', '前回の小町通りは赤い提灯でいっぱいだったそうです。'],
+  'The library ghost story still gives everyone shivers.': ['图书馆的鬼故事至今让大家毛骨悚然。', '図書館の怪談はいまもみんなを震え上がらせています。'],
+  'Somebody found a glass float during the beach clean-up.': ['有人在净滩时捡到一个玻璃浮球。', 'ビーチクリーンでガラスの浮き玉を見つけた人がいるそうです。'],
+  'The first harvest at Jomyoji is sweet this year.': ['今年净妙寺头采的新茶格外清甜。', '今年の浄妙寺の新茶はとても甘いそうです。'],
+  'A hamster-sized board nearly won the windsurf race.': ['一块仓鼠大小的帆板差点赢了帆板比赛。', 'ハムスターサイズのボードがウインドサーフィン大会で優勝しかけたそうです。'],
+  'The last firework over the bay was shaped like a fish.': ['海湾最后一朵烟花绽放成了鱼的形状。', '湾の最後の花火は魚の形だったそうです。'],
+  'Even the shy ones danced at the beach park.': ['连平时害羞的人也在海滨公园跳起舞来。', '恥ずかしがり屋のみんなも海浜公園で踊っていたそうです。'],
+};
+
+const TOPICS = {
+  'the weather': ['天气', '天気'],
+  'work': ['工作', '仕事'],
+  'a long day': ['漫长的一天', '長い一日'],
+  'some news': ['新鲜事', 'ちょっとした知らせ'],
+  'melon pan': ['菠萝包', 'メロンパン'],
+  'the old oven': ['老烤炉', '古いオーブン'],
+  'walnut rolls': ['核桃卷', 'くるみロール'],
+  'a postcard with no name': ['一张无名明信片', '差出人のない葉書'],
+  'shortcuts': ['近路', '近道'],
+  'the longest round': ['最长的一趟送信路线', '一番長い配達ルート'],
+  'naps': ['打盹', 'お昼寝'],
+  'the craft shop': ['工艺品店', '工芸品店'],
+  'windowsills': ['窗台', '窓辺'],
+  'tomatoes': ['番茄', 'トマト'],
+  'the price of radish': ['萝卜的价格', '大根の値段'],
+  'a bad wheel': ['坏了的车轮', '調子の悪い車輪'],
+  'a new blend': ['新拼配咖啡豆', '新しいブレンド'],
+  'latte art': ['拿铁拉花', 'ラテアート'],
+  'old records': ['老唱片', '古いレコード'],
+  'homework': ['家庭作业', '宿題'],
+  'old Kamakura': ['旧日镰仓', '昔の鎌倉'],
+  'lost spectacles': ['弄丢的眼镜', 'なくした眼鏡'],
+  'the ward': ['病房', '病棟'],
+  'sitting down': ['歇歇脚', 'ひと休み'],
+  'first aid': ['急救课', '応急手当'],
+  'a kite in a tree': ['挂在树上的风筝', '木に引っかかった凧'],
+  'kanji': ['汉字', '漢字'],
+  'sunflower seeds': ['瓜子', 'ひまわりの種'],
+  'the one that got away': ['跑掉的那条大鱼', '逃がした大物'],
+  'the tide': ['潮汐', '潮の満ち引き'],
+  'old nets': ['旧渔网', '古い漁網'],
+  'hydrangeas': ['绣球花', 'あじさい'],
+  'moss': ['青苔', '苔'],
+  'a snail': ['一只蜗牛', 'カタツムリ'],
+};
+
+const ROUTINE_THOUGHTS = {
+  'A new day. Let us see what it brings.': ['新的一天，看看会有什么新鲜事吧。', '新しい一日。どんなことがあるかな。'],
+  'My feet say it is time to go home.': ['双脚在说该回家歇着了。', 'もう足が帰ろうって言ってる。'],
+  'One more hour, then my own pillow.': ['再撑一小时，就能躺上自己的枕头了。', 'あと一時間したら自分の枕だ。'],
+  'Something warm to eat would fix everything.': ['吃点热乎的，什么烦恼都能解决。', '温かいものを食べたら全部解決しそう。'],
+  'I can smell grilled squid from here. Or I am imagining it.': ['我好像闻到了烤鱿鱼的香味，也许是错觉吧。', 'ここから焼きイカの匂いがする。気のせいかな。'],
+  'It would be nice to run into someone.': ['要是能碰见谁聊两句就好了。', '誰かにばったり会えたらいいな。'],
+  'So many doors, and nobody to say hello to.': ['这么多扇门，却没人打声招呼。', 'こんなに家があるのに、挨拶する相手がいないな。'],
+  'I should remember this feeling.': ['该把此刻的感觉记下来。', 'この気持ち、忘れないでおこう。'],
+  'Steady hands, one thing after another.': ['稳住双手，一件事接一件事来。', '手を止めず、ひとつずつ丁寧に。'],
+  'If I do this well now, the afternoon is easy.': ['现在把活儿做好，下午就轻松了。', '今しっかりやっておけば、午後は楽になる。'],
+  'Today is going rather well.': ['今天过得还挺顺心的。', '今日はなかなかいい調子だ。'],
+  'I could hum all the way home.': ['开心得能一路哼着歌回家。', '鼻歌を歌いながら帰れそう。'],
+  'Nothing to hurry for.': ['没什么好赶的。', '急ぐこともないね。'],
+  'So many stars tonight.': ['今晚的星星真多啊。', '今夜は星がたくさん出ているな。'],
+  'The moon has the whole street to itself.': ['整条街都沐浴在月色里。', '通りじゅうを月が独り占めしている。'],
+  'What a sky. You can see Mt. Fuji.': ['多好的晴空，连富士山都看得见。', 'いい空だな。富士山まで見える。'],
+  'Even the cats have moved into the shade.': ['连猫都躲进阴凉处了。', '猫まで日陰に引っ込んだよ。'],
+  'I should sit in the sun for a minute.': ['该在太阳底下坐一会儿。', 'ちょっと日なたでひと息つこうかな。'],
+  'The wind smells of salt today.': ['今天的风里带着海盐的气息。', '今日の風は潮の香りがする。'],
+  'That wind will have my hat one day.': ['早晚有一天这风会把我的帽子吹跑。', 'いつかあの風に帽子を持っていかれそうだ。'],
+  'Somebody will be chasing laundry now.': ['现在肯定有人在追被风吹跑的衣服。', '今ごろ誰かが洗濯物を追いかけているだろうな。'],
+  'Grey sky, soft light. I do not mind it.': ['灰蒙蒙的天，柔和的光，我倒不介意。', '曇り空の柔らかな光、悪くないな。'],
+  'It could rain. It could also not.': ['可能会下雨，也可能不下。', '降りそうだし、降らなそうでもある。'],
+  'Good thing I am under a roof.': ['幸好现在在屋檐下。', '屋根の下にいてよかった。'],
+  'The rain sounds nice from in here.': ['在屋里听雨声真舒服。', '中から聞く雨音は心地いいな。'],
+  'I should have brought an umbrella.': ['早知道该带把伞的。', '傘を持ってくればよかった。'],
+  'My shoes will need a day to dry.': ['这双鞋得晾上一天才能干。', '靴が乾くのに一日かかりそうだ。'],
+  'There is a petal on my head again.': ['头上又落了一片樱花瓣。', 'また頭に花びらが乗ってる。'],
+  'One petal landed on my nose. That must be luck.': ['一片花瓣落在鼻尖上，准是好运气。', '花びらが鼻先にふわり。いいことありそう。'],
+  'If the crust cracks once more I will call it a pattern.': ['要是面包皮再裂一次，我就干脆叫它花纹。', 'また焼き目が割れたら、そういう模様ってことにしよう。'],
+  'Tom still owes me a crate of lemons.': ['汤姆还欠我一箱柠檬呢。', 'トムからレモンの木箱をまだ受け取ってないな。'],
+  'Somebody should invent a quieter rolling pin.': ['真该有人发明一根安静点的擀面杖。', 'もっと静かな麺棒を誰か発明してくれないかな。'],
+  'Left paw, right paw, next door.': ['左爪右爪，下一家！', '左足、右足、お次の家へ！'],
+  'That postcard has to belong to somebody.': ['那张明信片肯定是谁家的。', 'あの葉書、きっと誰かのものに違いない。'],
+  'I could smell that this one came from the seaside.': ['一闻就知道这封信是从海边寄来的。', 'この手紙、海辺から来た匂いがするぞ。'],
+  'This spot is warm. I was here first.': ['这儿真暖和，是我先占的。', 'ここ暖かい。私が先だったのに。'],
+  'If I blink slowly, the day goes slower too.': ['慢慢眨眨眼，时间也会跟着慢下来。', 'ゆっくりまばたきすれば、一日もゆっくり進む。'],
+  'Paper cranes. Who keeps buying paper cranes?': ['千纸鹤……到底是谁老来买千纸鹤？', '折り鶴か。誰があんなに買っていくんだろう。'],
+  'Count the crates, then count them again.': ['把货箱数一遍，再数一遍。', '木箱を数えて、もう一度数え直そう。'],
+  'That cart wheel will see another spring.': ['那只推车轮子还能撑到明年春天。', 'あの荷車の車輪、もうひと春は持つさ。'],
+  'The early radish gets the good basket.': ['早来的萝卜才能摆进好篮子。', '朝一番の大根はいいカゴに並べるんだ。'],
+  'Toast and rain. That is how the blend should taste.': ['烤吐司和细雨，新拼配就该是这个味道。', 'トーストと雨。新しいブレンドはそんな味にしたい。'],
+  'I can still hear that record skipping.': ['耳边好像还能听见那张唱片跳针的声音。', 'あのレコードの針飛び、まだ耳に残ってる。'],
+  'Somewhere there is a cup that does not drip.': ['世上总该有一个不挂杯的杯子吧。', 'どこかには垂れないカップがあるはず。'],
+  'One good question is worth three answers.': ['一个好问题胜过三个答案。', '良い問いひとつは三つの答えに値する。'],
+  'I must not mark homework after nine again.': ['晚上九点以后可不能再批作业了。', '九時過ぎてから宿題を見るのはもうやめよう。'],
+  'On the old maps this street lies a little to the left.': ['古地图上，这条街要稍微偏左一点。', '古地図ではこの通りはもう少し左にあったはずだ。'],
+  'Shoulders down. Breathe out. Good advice, nurse.': ['沉肩、呼气——护士自己的建议真不错。', '肩の力を抜いて深呼吸。いい助言だな、私。'],
+  'I said four minutes of rest, and I meant it.': ['说了休息四分钟，就得真歇满四分钟。', '四分休むと決めたんだから、ちゃんと休もう。'],
+  'Nobody has fainted all day. Suspicious.': ['一整天没人晕倒，倒让人有点意外。', '今日は誰も倒れていないな。かえって不思議だ。'],
+  'The kite is still up there. I just know it.': ['风筝肯定还在树上，我就知道！', '凧はまだ木の上にあるはず。絶対そうだよ。'],
+  'Eleven seeds left. Ten. Nine.': ['还剩十一颗瓜子，十颗，九颗。', '種はあと十一粒。十、九。'],
+  'What if the sea is only a very big puddle?': ['要是大海其实只是一个超大水洼呢？', '海ってすごく大きな水たまりだったりして？'],
+  'It was this big. Nobody believes me.': ['足足有这么大，可惜没人信我。', 'こんなくらい大きかったんだ。誰も信じないがな。'],
+  'Knot, pull, knot, pull.': ['打结、拉紧，打结、拉紧。', '結んで引いて、結んで引いて。'],
+  'The gulls know something.': ['海鸥们肯定知道些什么。', 'カモメたちは何か知ってるな。'],
+  'The snail made it to the wall. Good for the snail.': ['那只蜗牛爬到墙边了，真厉害。', 'カタツムリ、塀までたどり着いたんだね。えらいな。'],
+  'Blue or pink? Let the hydrangeas decide.': ['开蓝色还是粉色，交给绣球花自己决定吧。', '青にするかピンクにするか、あじさいにお任せ。'],
+  'Moss never hurries, and look at it.': ['青苔从不着急，你瞧它长得多好。', '苔は急がないのに、こんなにきれい。'],
+};
+
+const DIARY_ENDINGS = {
+  'I would have liked to say more.': ['真希望能多聊几句。', 'もう少し話せたらよかったな。'],
+  'The house is very quiet now.': ['家里现在格外安静。', '今は家の中がとても静かだ。'],
+  'I am still smiling about it.': ['现在想起来嘴角还带着笑。', '思い出すとまだ笑顔になる。'],
+  'I will remember that one.': ['这件事我会记在心里。', 'これはきっと忘れない。'],
+  'I was glad to be part of it.': ['很高兴能参与其中。', '参加できてよかった。'],
+  'I stood there longer than I had planned.': ['在那里驻足得比原计划久得多。', '予定よりずっと長くそこに立ち止まっていた。'],
+  'My feet are asleep already.': ['双脚早就困得抬不起来了。', 'もう足が先に眠ってしまいそう。'],
+  'I will think about it tomorrow.': ['明天再细想吧。', '続きはまた明日考えよう。'],
+  'I laughed all the way home.': ['回家的路上一路都在笑。', '帰り道はずっと笑っていた。'],
+  'I must tell that to somebody.': ['得把这事讲给别人听才行。', '誰かにも話さなくちゃ。'],
+  'That was enough for one day.': ['这样的一天已经很充实了。', '一日としてはそれで十分だ。'],
+  'Nothing else needs to happen tonight.': ['今晚不需要再发生别的事了。', '今夜はもう何も起きなくていい。'],
+  'Tomorrow I want to know more.': ['明天想了解更多。', '明日はもっと知りたいな。'],
+  'I have an idea for tomorrow.': ['明天有个新主意。', '明日に向けていい考えが浮かんだ。'],
 };
 
 const TASKS = {
@@ -465,6 +619,100 @@ function clockText(lang, day, tick) {
   return `Day ${day}, ${tm}`;
 }
 
+function findEvent(raw) {
+  const low = String(raw || '').toLowerCase();
+  return Object.keys(EVENTS).find(k => k.toLowerCase() === low) || null;
+}
+
+function topic(lang, raw) {
+  if (lang === 'en' || !raw) return raw || '';
+  const i = idxOf(lang);
+  if (TOPICS[raw]) return TOPICS[raw][i];
+  const m = raw.match(/^the (.+)$/i);
+  if (m) {
+    const ev = findEvent(m[1]);
+    if (ev) return eventName(lang, ev);
+  }
+  return raw;
+}
+
+function fact(lang, text) {
+  if (lang === 'en' || !text) return text || '';
+  const i = idxOf(lang);
+  const pre = text.match(/^Someone mentioned: (.+)$/);
+  if (pre) {
+    const inner = fact(lang, pre[1]);
+    return i === 0 ? `听说：${inner}` : `噂によると：${inner}`;
+  }
+  if (EVENT_MEMORIES[text]) return EVENT_MEMORIES[text][i];
+  const m = text.match(/^(.+) works as a (.+) at (.+)\.$/);
+  if (m) {
+    const rl = role(lang, m[2]), pl = place(lang, m[3]);
+    return i === 0 ? `${m[1]}在${pl}当${rl}。` : `${m[1]}は${pl}で${rl}として働いています。`;
+  }
+  return text;
+}
+
+function thought(lang, text, src) {
+  if (lang === 'en' || !text || src === 'ai') return text || '';
+  const i = idxOf(lang);
+  if (ROUTINE_THOUGHTS[text]) return ROUTINE_THOUGHTS[text][i];
+  let m;
+  if ((m = text.match(/^I have not talked with (.+) for a while\.$/))) return i === 0 ? `好久没和${m[1]}聊过天了。` : `${m[1]}としばらく話していないな。`;
+  if ((m = text.match(/^(.+) would like it here\.$/))) return i === 0 ? `${m[1]}肯定会喜欢这里的。` : `${m[1]}もここを気に入るだろうな。`;
+  if ((m = text.match(/^(.+) gives me ideas\.$/))) return i === 0 ? `${place(lang, m[1])}总能给我带来灵感。` : `${place(lang, m[1])}にいるとアイデアが浮かぶ。`;
+  if ((m = text.match(/^(.+) is just right at this hour\.$/))) return i === 0 ? `这个钟点的${place(lang, m[1])}刚刚好。` : `この時間の${place(lang, m[1])}はちょうどいい。`;
+  return text;
+}
+
+function diary(lang, text, src) {
+  if (lang === 'en' || !text || src === 'ai') return text || '';
+  const i = idxOf(lang);
+  let body = text, endTr = '';
+  for (const [enEnd, pair] of Object.entries(DIARY_ENDINGS)) {
+    if (text.endsWith(' ' + enEnd)) {
+      body = text.slice(0, -(enEnd.length + 1));
+      endTr = pair[i];
+      break;
+    }
+  }
+  let m;
+  if ((m = body.match(/^I was there for the (.+)\.$/))) {
+    const ev = findEvent(m[1]), evTr = ev ? eventName(lang, ev) : m[1];
+    return (i === 0 ? `我参加了${evTr}。` : `${evTr}に行ってきた。`) + endTr;
+  }
+  if ((m = body.match(/^I sat for a while at (.+) and talked to nobody\.$/))) {
+    return (i === 0 ? `在${place(lang, m[1])}坐了一会儿，没和谁说话。` : `${place(lang, m[1])}でしばらく過ごし、誰とも話さなかった。`) + endTr;
+  }
+  if (body === 'Rain on the roof, and I have not said a word to anyone.') {
+    return (i === 0 ? '雨点敲在屋顶上，一整天没和谁说过一句话。' : '屋根に雨が降り、誰とも言葉を交わさなかった。') + endTr;
+  }
+  if (body === 'It was only work and home today.') {
+    return (i === 0 ? '今天只是上班、回家两点一线。' : '今日は仕事と家を行き来しただけだった。') + endTr;
+  }
+  if ((m = body.match(/^I told (.+): "(.+)"$/))) {
+    const q = fact(lang, m[2]);
+    return (i === 0 ? `我告诉${m[1]}：“${q}”` : `${m[1]}に「${q}」と話した。`) + endTr;
+  }
+  if ((m = body.match(/^(.+) said(?: at (.+))?: "(.+)"$/))) {
+    const q = fact(lang, m[3]);
+    const at = m[2] ? place(lang, m[2]) : '';
+    return (i === 0
+      ? (at ? `${m[1]}在${at}说：“${q}”` : `${m[1]}说：“${q}”`)
+      : (at ? `${m[1]}が${at}で「${q}」と言っていた。` : `${m[1]}が「${q}」と言っていた。`)) + endTr;
+  }
+  return endTr ? body + ' ' + endTr : text;
+}
+
+function bubble(lang, text) {
+  if (lang === 'en' || !text) return text || '';
+  const i = idxOf(lang);
+  if (text === 'Home cooking is the best.') return i === 0 ? '还是家里的饭最香。' : 'やっぱり手料理がいちばん。';
+  const m = text.match(/^Grabbing a bite at (.+)!$/);
+  if (m) return i === 0 ? `在${place(lang, m[1])}吃点东西！` : `${place(lang, m[1])}でひと休み！`;
+  return text;
+}
+
 function activity(lang, act) {
   if (lang === 'en' || !act) return act || '';
   const i = idxOf(lang);
@@ -479,11 +727,14 @@ function activity(lang, act) {
   if ((m = act.match(/^Sheltering from the rain at (.+)$/))) return i === 0 ? `在${place(lang, m[1])}躲雨` : `${place(lang, m[1])}で雨宿り中`;
   if ((m = act.match(/^Looking for another place near (.+)$/))) return i === 0 ? `在${place(lang, m[1])}附近找别的地方` : `${place(lang, m[1])}の近くで別の場所を探し中`;
   if ((m = act.match(/^Enjoying the (.+) at (.+)$/))) {
-    const ev = Object.keys(EVENTS).find(k => k.toLowerCase() === m[1].toLowerCase());
+    const ev = findEvent(m[1]);
     const evTr = ev ? eventName(lang, ev) : m[1];
     return i === 0 ? `在${place(lang, m[2])}参加${evTr}` : `${place(lang, m[2])}で${evTr}を満喫中`;
   }
   if (act === 'Looking around') return i === 0 ? '四处看看' : '辺りを見回しています';
+  if ((m = act.match(/^Working as the (.+) at (.+)$/))) {
+    return i === 0 ? `在${place(lang, m[2])}当${role(lang, m[1])}` : `${place(lang, m[2])}で${role(lang, m[1])}として勤務中`;
+  }
   if ((m = act.match(/^(.+) at (.+)$/)) && TASKS[m[1]]) {
     const taskTr = TASKS[m[1]][i], plTr = place(lang, m[2]);
     return i === 0 ? `在${plTr}${taskTr}` : `${plTr}で${taskTr}`;
@@ -494,6 +745,7 @@ function activity(lang, act) {
 function journal(lang, text) {
   if (lang === 'en' || !text) return text || '';
   const i = idxOf(lang);
+  if (EVENT_TEXT[text]) return EVENT_TEXT[text][i];
   let m;
   if ((m = text.match(/^Morning breaks over (.+)\.$/))) return i === 0 ? `${place(lang, m[1])}迎来了清晨。` : `${place(lang, m[1])}に朝が訪れました。`;
   if ((m = text.match(/^The streetlights are on in (.+)\.$/))) return i === 0 ? `${place(lang, m[1])}的街灯亮了起来。` : `${place(lang, m[1])}の街灯が灯りました。`;
@@ -502,8 +754,65 @@ function journal(lang, text) {
   if (text === 'A sea breeze comes in from Yuigahama Bay.') return i === 0 ? '海风从由比滨湾吹来。' : '由比ヶ浜湾から海風が吹いてきました。';
   if (text === 'A light rain starts to fall.') return i === 0 ? '下起了小雨。' : '小雨が降り始めました。';
   if (text === 'Cherry petals drift through the streets.') return i === 0 ? '樱花花瓣飘过街道。' : '桜の花びらが街に舞っています。';
+  if ((m = text.match(/^The (.+) (?:is|are) called off because of the rain\.$/))) {
+    const ev = findEvent(m[1]), evTr = ev ? eventName(lang, ev) : m[1];
+    return i === 0 ? `${evTr}因雨取消了。` : `${evTr}は雨のため中止になりました。`;
+  }
+  if ((m = text.match(/^(.+) at (.+) was called off because of the rain\.$/))) {
+    const ev = findEvent(m[1]), evTr = ev ? eventName(lang, ev) : m[1];
+    return i === 0 ? `${place(lang, m[2])}的${evTr}因雨取消。` : `${place(lang, m[2])}の${evTr}は雨のため中止になりました。`;
+  }
+  if ((m = text.match(/^(.+) at (.+) \((\d+) attended: (.+)\)\.$/))) {
+    const ev = findEvent(m[1]), evTr = ev ? eventName(lang, ev) : m[1];
+    const who = m[4].split(', ').join(i === 0 ? '、' : '・');
+    return i === 0 ? `${place(lang, m[2])}的${evTr}（${m[3]}人参加：${who}）。` : `${place(lang, m[2])}の${evTr}（${m[3]}人参加：${who}）。`;
+  }
+  if ((m = text.match(/^(.+) at (.+) wrapped up quietly\.$/))) {
+    const ev = findEvent(m[1]), evTr = ev ? eventName(lang, ev) : m[1];
+    return i === 0 ? `${place(lang, m[2])}的${evTr}悄然落幕。` : `${place(lang, m[2])}の${evTr}は静かに幕を閉じました。`;
+  }
+  if ((m = text.match(/^Day (\d+): (.+)\.$/))) {
+    const parts = m[2].split(' · ').map((part, idx) => {
+      if (idx === 0) return part.split(', ').map(w => (WEATHER_SUM[w] ? WEATHER_SUM[w][i] : w)).join(i === 0 ? '、' : '・');
+      let pm;
+      if ((pm = part.match(/^(\d+) conversations$/))) return i === 0 ? `${pm[1]}次交谈` : `会話${pm[1]}件`;
+      if ((pm = part.match(/^Closer: (.+)$/))) {
+        const items = pm[1].split(', ').map(item => {
+          const bm = item.match(/^(.+) \((close friends|friends)\)$/);
+          if (!bm) return item;
+          const trTier = bm[2] === 'close friends' ? t(lang, 'app.tierPl.Close friend') : t(lang, 'app.tierPl.Friend');
+          return `${bm[1]}（${trTier}）`;
+        });
+        return (i === 0 ? '关系拉近：' : '親交深まる：') + items.join(i === 0 ? '、' : '・');
+      }
+      return part.split(' & ').map(evPart => {
+        const em = evPart.match(/^(.+?) \((rained out|\d+)\)$/);
+        if (em) {
+          const ev = findEvent(em[1]), evTr = ev ? eventName(lang, ev) : em[1];
+          return em[2] === 'rained out'
+            ? (i === 0 ? `${evTr}（雨天取消）` : `${evTr}（雨天中止）`)
+            : (i === 0 ? `${evTr}（${em[2]}人）` : `${evTr}（${em[2]}人）`);
+        }
+        const ev = findEvent(evPart);
+        return ev ? eventName(lang, ev) : evPart;
+      }).join(i === 0 ? '、' : '・');
+    });
+    return (i === 0 ? `第${m[1]}天：` : `${m[1]}日目：`) + parts.join(' · ') + '。';
+  }
   if ((m = text.match(/^(.+) and (.+) are now close friends\.$/))) return i === 0 ? `${m[1]}和${m[2]}成为了挚友。` : `${m[1]}と${m[2]}は親友になりました。`;
   if ((m = text.match(/^(.+) and (.+) are now friends\.$/))) return i === 0 ? `${m[1]}和${m[2]}成为了朋友。` : `${m[1]}と${m[2]}は友だちになりました。`;
+  if ((m = text.match(/^(.+) told (.+?)(?: at (.+))?: "(.+)"$/))) {
+    const f = fact(lang, m[4]), pl = m[3] ? place(lang, m[3]) : '';
+    return i === 0
+      ? (pl ? `${m[1]}在${pl}告诉${m[2]}：“${f}”` : `${m[1]}告诉${m[2]}：“${f}”`)
+      : (pl ? `${m[1]}が${pl}で${m[2]}に伝えました：「${f}」` : `${m[1]}が${m[2]}に伝えました：「${f}」`);
+  }
+  if ((m = text.match(/^(.+) and (.+) talked about (.+?)(?: at (.+))?\.$/))) {
+    const tp = topic(lang, m[3]), pl = m[4] ? place(lang, m[4]) : '';
+    return i === 0
+      ? (pl ? `${m[1]}和${m[2]}在${pl}聊起了${tp}。` : `${m[1]}和${m[2]}聊起了${tp}。`)
+      : (pl ? `${m[1]}と${m[2]}が${pl}で${tp}について話しました。` : `${m[1]}と${m[2]}が${tp}について話しました。`);
+  }
   if ((m = text.match(/^(.+) went to bed at (.+)\.$/))) return i === 0 ? `${m[1]}在${place(lang, m[2])}入睡了。` : `${m[1]}は${place(lang, m[2])}で眠りにつきました。`;
   if ((m = text.match(/^(.+) went to bed\.$/))) return i === 0 ? `${m[1]}睡觉了。` : `${m[1]}は眠りにつきました。`;
   if ((m = text.match(/^(.+) woke up\.$/))) return i === 0 ? `${m[1]}醒来了。` : `${m[1]}は目を覚ましました。`;
@@ -516,9 +825,12 @@ function journal(lang, text) {
   if ((m = text.match(/^(.+) is waiting out the rain at (.+)\.$/))) return i === 0 ? `${m[1]}在${place(lang, m[2])}躲雨。` : `${m[1]}は${place(lang, m[2])}で雨宿りしています。`;
   if ((m = text.match(/^(.+) found (.+) closed\.$/))) return i === 0 ? `${m[1]}发现${place(lang, m[2])}关门了。` : `${m[1]}は${place(lang, m[2])}が閉まっているのに気づきました。`;
   if ((m = text.match(/^(.+) joined the (.+) at (.+)\.$/))) {
-    const ev = Object.keys(EVENTS).find(k => k.toLowerCase() === m[2].toLowerCase());
+    const ev = findEvent(m[2]);
     const evTr = ev ? eventName(lang, ev) : m[2];
     return i === 0 ? `${m[1]}参加了${place(lang, m[3])}的${evTr}。` : `${m[1]}は${place(lang, m[3])}の${evTr}に参加しました。`;
+  }
+  if ((m = text.match(/^(.+) is working as the (.+) at (.+)\.$/))) {
+    return i === 0 ? `${m[1]}正在${place(lang, m[3])}当${role(lang, m[2])}。` : `${m[1]}は${place(lang, m[3])}で${role(lang, m[2])}として働いています。`;
   }
   if ((m = text.match(/^(.+) is (.+) at (.+)\.$/))) {
     const taskCap = m[2].charAt(0).toUpperCase() + m[2].slice(1);
@@ -538,8 +850,8 @@ function ensureFont(lang) {
 }
 
 return {
-  LANGS, HTML_LANG, BTN_LABEL, LANG_NAME, STORE_KEY, UI, PLACES,
-  detect, save, next, t, place, role, species, mood, weatherLabel, eventName, tier, time, clockText, activity, journal, ensureFont,
+  LANGS, HTML_LANG, BTN_LABEL, LANG_NAME, STORE_KEY, UI, PLACES, WEATHER_LBL, EVENTS, EVENT_TEXT, EVENT_MEMORIES, TOPICS, ROUTINE_THOUGHTS, DIARY_ENDINGS,
+  detect, save, next, t, place, role, species, mood, weatherLabel, eventName, tier, time, clockText, topic, fact, thought, diary, bubble, activity, journal, ensureFont,
 };
 })();
 if (typeof window !== 'undefined') window.TownI18n = TownI18n;

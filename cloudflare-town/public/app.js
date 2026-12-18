@@ -16,7 +16,7 @@ document.documentElement.lang = TownI18n.HTML_LANG[lang] || 'en';
 const t = (k, v) => TownI18n.t(lang, k, v);
 const trPlace = s => TownI18n.place(lang, s);
 const trAct = s => TownI18n.activity(lang, s);
-const i18nCtx = { t, place: trPlace, eventName: s => TownI18n.eventName(lang, s), activity: trAct };
+const i18nCtx = { t, place: trPlace, eventName: s => TownI18n.eventName(lang, s), activity: trAct, journal: s => TownI18n.journal(lang, s) };
 const pref = { get(k, d) { try { return localStorage.getItem('atlive-' + k) || d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('atlive-' + k, v); } catch { /* private window */ } } };
 const opt = { style: ['cartoon', 'clean', 'pixel'].includes(pref.get('style')) ? pref.get('style') : 'pixel', labels: pref.get('labels', '1') === '1', grid: pref.get('grid', '0') === '1' };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -336,9 +336,10 @@ function buildingOf(r) { // at work: the building that fits the job. Otherwise t
 const hidden = (r, v) => r.state === 'asleep' || !!indoors[Math.round(v.y) * W.COLS + Math.round(v.x)];
 
 // ---------- drawing ----------
-const FD = "Fredoka, 'Trebuchet MS', sans-serif", FB = 'Inter, system-ui, sans-serif';
+const fontD = () => lang === 'ja' ? "Fredoka, 'Noto Sans JP', 'Noto Sans SC', 'Trebuchet MS', sans-serif" : "Fredoka, 'Noto Sans SC', 'Noto Sans JP', 'Trebuchet MS', sans-serif";
+const fontB = () => lang === 'ja' ? "Inter, 'Noto Sans JP', 'Noto Sans SC', system-ui, sans-serif" : "Inter, 'Noto Sans SC', 'Noto Sans JP', system-ui, sans-serif";
 function pill(s, x, y, bg, fg, size, bold, placed) {
-  ctx.font = `${bold ? 600 : 500} ${size}px ${FD}`; const w = ctx.measureText(s).width + 14, h = size + 8, bx = x - w / 2, by = y - h / 2;
+  ctx.font = `${bold ? 600 : 500} ${size}px ${fontD()}`; const w = ctx.measureText(s).width + 14, h = size + 8, bx = x - w / 2, by = y - h / 2;
   if (placed) { if (placed.some(q => bx < q[0] + q[2] + 4 && q[0] < bx + w + 4 && by < q[1] + q[3] + 3 && q[1] < by + h + 3)) return; placed.push([bx, by, w, h]); }
   ctx.beginPath(); ctx.roundRect(bx, by, w, h, h / 2); ctx.fillStyle = bg; ctx.fill(); ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y + 0.5);
 }
@@ -355,12 +356,23 @@ function drawLabels(placed) { // names of places, where no resident's name or wo
     if (cam.z < l.min) continue; const q = toScreen(...iso(l.x, l.y)); if (q[0] < -80 || q[1] < -20 || q[0] > vw + 80 || q[1] > vh + 20) continue;
     const label = trPlace(l.text);
     if (!l.plain) { pill(label, q[0], q[1], 'rgba(44,35,56,.84)', '#FFFFFF', cam.z >= 0.4 ? 12 : 11, true, placed); continue; }
-    ctx.font = `600 ${l.pri ? 12 : 15}px ${FD}`; const w = ctx.measureText(label).width + 8, b = [q[0] - w / 2, q[1] - 10, w, 20];
+    ctx.font = `600 ${l.pri ? 12 : 15}px ${fontD()}`; const w = ctx.measureText(label).width + 8, b = [q[0] - w / 2, q[1] - 10, w, 20];
     if (placed.some(p => b[0] < p[0] + p[2] + 4 && p[0] < b[0] + w + 4 && b[1] < p[1] + p[3] + 3 && p[1] < b[1] + 23)) continue; placed.push(b);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(255,253,246,.92)'; ctx.strokeText(label, q[0], q[1]); ctx.fillStyle = '#3B2F45'; ctx.fillText(label, q[0], q[1]);
   }
 }
-function wrap(s, n) { const out = []; let line = ''; for (const w of s.split(' ')) { if (line && (line + ' ' + w).length > n) { out.push(line); line = w; } else line = line ? line + ' ' + w : w; } if (line) out.push(line); if (out.length > 4) { out.length = 4; out[3] += '…'; } return out; }
+const WIDE_RE = /[⺀-꓏가-힯豈-﫿︰-﹏＀-￯]/;
+function wrap(s, n) {
+  const out = []; let line = '', lw = 0;
+  for (const w of String(s).split(' ')) {
+    const bits = WIDE_RE.test(w) ? (w.match(/[⺀-꓏豈-﫿＀-￯]|[^⺀-꓏豈-﫿＀-￯]+/g) || []) : [w];
+    bits.forEach((b, i) => {
+      const sep = i === 0 && line ? ' ' : '', bw = [...b].reduce((a, ch) => a + (WIDE_RE.test(ch) ? 2 : 1), 0);
+      if (line && lw + sep.length + bw > n) { out.push(line); line = b; lw = bw; } else { line += sep + b; lw += sep.length + bw; }
+    });
+  }
+  if (line) out.push(line); if (out.length > 4) { out.length = 4; out[3] += '…'; } return out;
+}
 /** Where a resident is shown: a sleeper at their house, everybody else where they stand. The camera follows exactly this. */
 function spotOf(r, v) { return r && r.state === 'asleep' && homeOf.has(r.id) ? mid(homeOf.get(r.id)).map(n => n + 0.5) : [v.x + 0.5, v.y + 0.5]; }
 const stage = Stage.create(W, { pixelArt: window.PixelArt }), tagAt = { last: new Map(), panels: [], at: -1e9 };
@@ -416,9 +428,9 @@ function layTags(tags, fid) {
     if (t.x < bounds.l - 6 || t.x > bounds.r + 6 || t.y + t.body < bounds.t || t.y > bounds.b) continue; // under a panel: no words from nobody
     const { r } = t, me = r.id === fid, says = r.bubble && !t.inn && cam.z >= 0.35; if (!t.inn && cam.z >= 0.28) walls.push({ x: t.x - 11 * cam.z, y: t.y, w: 22 * cam.z, h: t.body * 0.8, of: 'n:' + r.id }); // nobody's face is written over
     if (cam.z < 0.28 && !me) continue;
-    const text = t.inn ? TownI18n.t(lang, 'app.inside', { name: r.name, act: lang === 'en' ? low(r.activity) : trAct(r.activity) }) : r.name, size = me ? 12 : 10.5; ctx.font = `${me ? 600 : 500} ${size}px ${FD}`; const id = 'n:' + r.id;
+    const text = t.inn ? TownI18n.t(lang, 'app.inside', { name: r.name, act: lang === 'en' ? low(r.activity) : trAct(r.activity) }) : r.name, size = me ? 12 : 10.5; ctx.font = `${me ? 600 : 500} ${size}px ${fontD()}`; const id = 'n:' + r.id;
     words.set(id, { text, size, me }); items.push({ id, kind: 'name', x: t.x, y: t.y, w: Math.ceil(ctx.measureText(text).width) + 14, h: size + 8, body: t.body, pri: me ? 0 : says ? 1 : 4, must: me });
-    if (!says) continue; const lines = wrap(r.bubble.text, 28); ctx.font = `500 12px ${FB}`; let bw = 0; for (const l of lines) bw = Math.max(bw, ctx.measureText(l).width);
+    if (!says) continue; const lines = wrap(TownI18n.bubble(lang, r.bubble.text), 28); ctx.font = `500 12px ${fontB()}`; let bw = 0; for (const l of lines) bw = Math.max(bw, ctx.measureText(l).width);
     words.set('b:' + r.id, { lines, x: t.x, y: t.y }); items.push({ id: 'b:' + r.id, kind: 'bubble', x: t.x, y: t.y - 4 - size - 8, w: Math.ceil(bw) + 16, h: lines.length * 15 + 9, body: t.body + 4 + size + 8, pri: me ? 2 : r.id === other ? 2.5 : 3, must: me || r.id === other });
   }
   const got = Stage.place(items, { bounds, walls, last: tagAt.last }); tagAt.last = got;
@@ -429,7 +441,7 @@ function layTags(tags, fid) {
         if (b.kind !== 'bubble') continue; const w = words.get(id), cx = clamp(w.x, b.x + 10, b.x + b.w - 10), below = b.y > w.y, side = b.y + b.h > w.y - 2 && !below;
         ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#3B2F45'; ctx.lineWidth = 1.5; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.rect(b.x, b.y, b.w, b.h); ctx.fill(); ctx.stroke();
         ctx.beginPath(); if (side) { const l = b.x > w.x, x = l ? b.x : b.x + b.w, y = b.y + b.h / 2; ctx.moveTo(x, y - 4); ctx.lineTo(x + (l ? -6 : 6), y); ctx.lineTo(x, y + 4); } else { const y = below ? b.y : b.y + b.h, dy = below ? -6 : 6; ctx.moveTo(cx - 5, y); ctx.lineTo(cx + clamp(w.x - cx, -8, 8), y + dy); ctx.lineTo(cx + 5, y); } ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#2C2338'; ctx.font = `500 12px ${FB}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; w.lines.forEach((l, i) => ctx.fillText(l, b.x + 8, b.y + 12 + i * 15));
+        ctx.fillStyle = '#2C2338'; ctx.font = `500 12px ${fontB()}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; w.lines.forEach((l, i) => ctx.fillText(l, b.x + 8, b.y + 12 + i * 15));
       }
       for (const [id, b] of got) if (b.kind === 'name') { const w = words.get(id); pill(w.text, b.x + b.w / 2, b.y + b.h / 2, w.me ? '#F2C14E' : 'rgba(255,255,255,.94)', '#2C2338', w.size, w.me); }
     },
@@ -559,14 +571,15 @@ const lens = () => ({
   tenants: o => town.residents.filter(r => homeOf.get(r.id) === o).map(r => ({ name: r.name, home: atHome(r), asleep: r.state === 'asleep' })),
   last: o => { const z = signed.get(o); if (z) for (let i = town.journal.length - 1; i >= 0; i--) { const e = town.journal[i]; if (e.zoneId === z.id && e.ids[0]) return { name: byId(e.ids[0]).name, time: time(e.tick) }; } return null; },
   weather: town.weather && town.weather.kind, timer,
-  news: () => { for (let i = town.journal.length - 1; i >= 0; i--) if (GROUP[town.journal[i].kind] !== 'day') return town.journal[i].text; return ''; },
+  news: () => { for (let i = town.journal.length - 1; i >= 0; i--) if (GROUP[town.journal[i].kind] !== 'day') return TownI18n.journal(lang, town.journal[i].text); return ''; },
 });
 function hit(px, py) {
   let best = null, bd = 1e9;
   for (const r of town.residents) { const v = seen.get(r.id); if (v.sx == null) continue; const near = Math.abs(px - v.sx) < 60 * cam.z + 9 && Math.abs(py - v.sy) < 60 * cam.z + 9; if (near && r.id !== UI.following && cam.z >= 0.2 && stage.covered(r.id)) continue; const rx = Math.max(9, 17 * cam.z), ry = Math.max(9, 34 * cam.z), dx = Math.abs(px - v.sx) / rx, dy = Math.abs(py - v.sy) / ry; const d = dx + dy - (r.id === UI.following ? 2 : 0); if (dx <= 1 && dy <= 1 && d < bd) { bd = d; best = r; } } // of several in reach, the one being followed
   if (best) {
     const moodText = best.mood ? TownI18n.mood(lang, best.mood) : '';
-    return { resident: best.id, model: { key: 'r:' + best.id, building: false, name: best.name, type: TownI18n.species(lang, best.species), category: lang === 'en' ? up(best.role) : TownI18n.role(lang, best.role), place: whereIs(best), tone: best.state === 'talk' ? 'busy' : best.state === 'walk' ? 'idle' : 'on', status: trAct(best.activity), peopleLabel: '', people: [], note: [moodText && (best.sheltered ? t('app.keepingDry', { mood: moodText }) : moodText), best.thought && best.state !== 'talk' ? `“${best.thought}”` : ''].filter(Boolean).join('\n') } };
+    const thoughtText = best.thought && best.state !== 'talk' ? TownI18n.thought(lang, best.thought, best.mind) : '';
+    return { resident: best.id, model: { key: 'r:' + best.id, building: false, name: best.name, type: TownI18n.species(lang, best.species), category: lang === 'en' ? up(best.role) : TownI18n.role(lang, best.role), place: whereIs(best), tone: best.state === 'talk' ? 'busy' : best.state === 'walk' ? 'idle' : 'on', status: trAct(best.activity), peopleLabel: '', people: [], note: [moodText && (best.sheltered ? t('app.keepingDry', { mood: moodText }) : moodText), thoughtText ? `“${thoughtText}”` : ''].filter(Boolean).join('\n') } };
   }
   const wx = wxAt(px), wy = wyAt(py);
   for (const tr of lastTrains) {
@@ -593,10 +606,10 @@ const source = {
       event: e && at ? (e.off ? t('app.eventOff', { name: evName }) : town.tick >= e.from ? t('app.eventAt', { name: evName, place: atName }) : t('app.eventNext', { t: time(e.from), name: evName, place: atName })) : '' };
   },
   roster: () => town.residents.map(r => ({ id: r.id, name: r.name, role: TownI18n.role(lang, r.role), color: r.color, state: r.state, act: trAct(r.activity), place: whereIs(r) })),
-  detail: id => { const r = byId(id); return { name: r.name, sub: `${TownI18n.species(lang, r.species)} · ${TownI18n.role(lang, r.role)}`, act: trAct(r.activity), mind: r.thought || '', mood: TownI18n.mood(lang, r.mood), source: r.mind, friends: (r.friends || []).map(f => ({ name: byId(f.id).name, tier: TownI18n.tier(lang, f.tier), v: f.v, color: byId(f.id).color })), needs: [['app.need.hunger', 'hunger'], ['app.need.energy', 'energy'], ['app.need.social', 'social'], ['app.need.fun', 'fun']].map(([labelKey, k]) => ({ label: t(labelKey), v: r.needs[k] })),
-    facts: [[t('app.fact.where'), whereIs(r)], [t('app.fact.home'), trPlace(zoneById.get(r.homeZoneId).label)], [t('app.fact.works'), `${trPlace(zoneById.get(r.workZoneId).label)}, ${t('app.hours', { from: time(r.workFrom * 60), to: time(r.workTo * 60) })}`], [t('app.fact.coins'), String(r.coins)], [t('app.fact.heard'), r.heard || t('app.fact.none')]] }; },
+  detail: id => { const r = byId(id); return { name: r.name, sub: `${TownI18n.species(lang, r.species)} · ${TownI18n.role(lang, r.role)}`, act: trAct(r.activity), mind: TownI18n.thought(lang, r.thought || '', r.mind), mood: TownI18n.mood(lang, r.mood), moodKey: r.mood, source: r.mind, friends: (r.friends || []).map(f => ({ name: byId(f.id).name, tier: TownI18n.tier(lang, f.tier), v: f.v, color: byId(f.id).color })), needs: [['app.need.hunger', 'hunger'], ['app.need.energy', 'energy'], ['app.need.social', 'social'], ['app.need.fun', 'fun']].map(([labelKey, k]) => ({ label: t(labelKey), v: r.needs[k] })),
+    facts: [[t('app.fact.where'), whereIs(r)], [t('app.fact.home'), trPlace(zoneById.get(r.homeZoneId).label)], [t('app.fact.works'), `${trPlace(zoneById.get(r.workZoneId).label)}, ${t('app.hours', { from: time(r.workFrom * 60), to: time(r.workTo * 60) })}`], [t('app.fact.coins'), String(r.coins)], [t('app.fact.heard'), r.heard ? TownI18n.fact(lang, r.heard) : t('app.fact.none')]] }; },
   log: id => ({ rev: logRev + '|' + lang, list: town.journal.filter(e => !id || e.ids.includes(id)).map(e => ({ t: e.tick, k: e.kind, group: GROUP[e.kind] || 'day', color: (byId(id || e.ids[0]) || {}).color, text: () => TownI18n.journal(lang, e.text), src: e.lines && e.src, lines: e.lines && e.lines.map(l => ({ name: (byId(l.id) || { name: '' }).name, text: l.text })) })) }),
-  diary: id => town.diaries[id] || [], diaryRev: () => diaryRev, time, dayOf, portrait, look: () => opt.style, hit,
+  diary: id => (town.diaries[id] || []).map(d => ({ day: d.day, text: TownI18n.diary(lang, d.text, d.src), src: d.src })), diaryRev: () => diaryRev + '|' + lang, time, dayOf, portrait, look: () => opt.style, hit,
   cam: { pan: (dx, dy) => setView(cam.x - dx / cam.z, cam.y - dy / cam.z), zoomAt, zoom: zoomBy, fit: () => flyTo((WX0 + WX1) / 2, (WY0 + WY1) / 2, fitZoom(), 600), halt: () => { cam.anim = null; }, mini: (fx, fy) => setView(WX0 + fx * WW - offX() / cam.z, WY0 + fy * WH - offY() / cam.z) },
   onFollow: id => { if (id) stopDirector(); chase(id); syncDirectorUI(); },
   onInteract: () => { stopDirector(); },
@@ -633,7 +646,8 @@ function renderAwayCard() {
     closer.append(lb);
     for (const c of summary.closer) {
       const chip = document.createElement('span'); chip.className = 'away-chip';
-      chip.textContent = `${c.names} · ${t('app.tierPl.' + c.tier)}`;
+      const pairText = c.names.includes(' & ') ? c.names.split(' & ').join(t('app.and')) : c.names;
+      chip.textContent = `${pairText} · ${t('app.tierPl.' + c.tier)}`;
       closer.append(chip);
     }
     closer.hidden = false;
@@ -690,10 +704,9 @@ function applyLang(nextLang, persist) {
   for (const [attr, set] of [['data-i18n', (e, s) => { e.textContent = s; }], ['data-i18n-aria', (e, s) => e.setAttribute('aria-label', s)], ['data-i18n-title', (e, s) => e.setAttribute('title', s)]]) {
     for (const e of document.querySelectorAll(`[${attr}]`)) set(e, t(e.getAttribute(attr)));
   }
-  const lb = $('langBtn');
-  if (lb) {
-    lb.textContent = TownI18n.BTN_LABEL[lang];
-    lb.setAttribute('aria-label', t('app.langAria', { name: TownI18n.LANG_NAME[lang] }));
+  for (const [id, code] of [['langEn', 'en'], ['langJa', 'ja'], ['langZh', 'zh']]) {
+    const b = $(id);
+    if (b) b.setAttribute('aria-pressed', String(lang === code));
   }
   setLive(!$('live').className.includes('down'));
   if (UI) { UI.refresh(); UI.layout(); }
@@ -707,7 +720,10 @@ applyLang(lang, false);
 setLive(true);
 UI = ObserverUI.create(source);
 UI.layout(); edge = UI.insets();
-$('langBtn').addEventListener('click', () => applyLang(TownI18n.next(lang), true));
+for (const [id, code] of [['langEn', 'en'], ['langJa', 'ja'], ['langZh', 'zh']]) {
+  const b = $(id);
+  if (b) b.addEventListener('click', () => applyLang(code, true));
+}
 lastTrains = movers.trainsAt(town.tick, 0);
 { // B1 + B2: Smart opening shot (frames an awake resident immediately; Auto-Director starts automatically)
   const open = director.step(performance.now(), directorSnap(lastTrains), directorView(), { opening: true });

@@ -21,7 +21,7 @@ const yieldNow = () => new Promise(r => setImmediate(r));
   // ---------- observer only ----------
   assert(S() && S().tick === 360 && txt('clock') === 'Day 1, 6:00 AM', 'the town runs as soon as the page opens: no start screen, no resident to take over');
   const ids = [...body.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]), controls = [...body.matchAll(/<(button|input|select|textarea|form)\b[^>]*>/g)];
-  const view = ['freeCam', 'tabTown', 'tabWho', 'more', 'chaseStop', 'openRoster', 'openBook', 'zoomOut', 'zoomIn', 'zoomFit', 'labelsBtn', 'pixelBtn', 'langEn', 'langZh', 'hidePanels'];
+  const view = ['langEn', 'langJa', 'langZh', 'freeCam', 'tabTown', 'tabWho', 'more', 'chaseStop', 'openRoster', 'openBook', 'zoomOut', 'zoomIn', 'zoomFit', 'labelsBtn', 'pixelBtn', 'hidePanels'];
   const buttons = controls.map(m => (m[0].match(/\bid="([^"]+)"/) || [])[1]);
   assert(controls.every(m => m[1] === 'button') && buttons.length === view.length && buttons.every(b => view.includes(b)), `the only controls on the page are ${buttons.length} view buttons: ${buttons.join(', ')}`);
   assert(!ids.some(i => /speed|pause|play|skip|wish|whisper|talk|reset|begin|slider|recap|start/i.test(i)), 'no time, wish, whisper, talk, skip or reset elements');
@@ -32,7 +32,7 @@ const yieldNow = () => new Promise(r => setImmediate(r));
   { // press every key and every button: the town must not notice
     const strip = s => { s = T.snapshot(); delete s.savedAt; delete s.zoom; delete s.lang; return JSON.stringify(s); }, before = strip();
     for (const k of [' ', 'Enter', 'p', 'P', 's', 'r', '1', '2', '3', '.', ',', '>', '<', '+', '-', '0', 'h', 'h', 'ArrowLeft', 'ArrowUp', 'Escape']) page.key(k);
-    for (const b of [...buttons, ...buttons]) if (!['langEn', 'langZh'].includes(b)) els[b].fire('click');
+    for (const b of [...buttons, ...buttons]) if (!['langEn', 'langJa', 'langZh'].includes(b)) els[b].fire('click');
     els.map.fire('pointerdown', { pointerId: 1, clientX: 500, clientY: 400, button: 0 }); els.map.fire('pointermove', { pointerId: 1, clientX: 560, clientY: 430 }); els.map.fire('pointerup', { pointerId: 1, clientX: 560, clientY: 430 });
     els.map.fire('wheel', { deltaY: -200, deltaMode: 0, clientX: 600, clientY: 400 });
     T.UI.follow('hana'); T.UI.follow(null);
@@ -160,17 +160,19 @@ const yieldNow = () => new Promise(r => setImmediate(r));
   if (mode === 'denied') assert(calls >= 1 && calls <= 2 && plain(), 'permission denied: AI switches off after ' + calls + ' call(s) and the town carries on in colour');
 
   // ---------- languages ----------
-  const ST = T.STR, enKeys = Object.keys(ST.en), CJK = /[⺀-鿿]/, holes = s => (s.match(/\{\w+\}/g) || []).sort().join();
-  const missing = enKeys.filter(k => !(k in ST.zh)), extra = Object.keys(ST.zh).filter(k => !(k in ST.en)), uneven = enKeys.filter(k => k in ST.zh && holes(ST.en[k]) !== holes(ST.zh[k]));
-  assert(missing.length === 0 && extra.length === 0, `every English string has a Chinese one: ${enKeys.length} keys` + (missing.length + extra.length ? ', check ' + [...missing, ...extra].slice(0, 8).join(', ') : ''));
-  assert(uneven.length === 0, 'English and Chinese strings use the same placeholders' + (uneven.length ? ': ' + uneven.slice(0, 8).join(', ') : ''));
-  const LS = L.STR; assert(Object.keys(LS.en).sort().join() === Object.keys(LS.zh).sort().join() && Object.keys(LS.en).every(k => holes(LS.en[k]) === holes(LS.zh[k])), `tooltip strings match in both languages too: ${Object.keys(LS.en).length} keys`);
+  const ST = T.STR, enKeys = Object.keys(ST.en), CJK = /[⺀-鿿ぁ-ヿ]/, holes = s => (s.match(/\{\w+\}/g) || []).sort().join();
+  for (const lg of ['zh', 'ja']) {
+    const missing = enKeys.filter(k => !(k in ST[lg])), extra = Object.keys(ST[lg]).filter(k => !(k in ST.en)), uneven = enKeys.filter(k => k in ST[lg] && holes(ST.en[k]) !== holes(ST[lg][k]));
+    assert(missing.length === 0 && extra.length === 0, `every English string has a ${lg} one: ${enKeys.length} keys` + (missing.length + extra.length ? ', check ' + [...missing, ...extra].slice(0, 8).join(', ') : ''));
+    assert(uneven.length === 0, `English and ${lg} strings use the same placeholders` + (uneven.length ? ': ' + uneven.slice(0, 8).join(', ') : ''));
+  }
+  const LS = L.STR; assert(Object.keys(LS.en).sort().join() === Object.keys(LS.zh).sort().join() && Object.keys(LS.en).sort().join() === Object.keys(LS.ja).sort().join() && Object.keys(LS.en).every(k => holes(LS.en[k]) === holes(LS.zh[k]) && holes(LS.en[k]) === holes(LS.ja[k])), `tooltip strings match in all three languages too: ${Object.keys(LS.en).length} keys`);
   const stat = page.tags.flatMap(e => ['data-i18n', 'data-i18n-aria', 'data-i18n-title'].map(a => e.attrs[a]).filter(Boolean));
   assert(stat.length > 20 && stat.every(k => k in ST.en), `static page labels all point at real strings: ${stat.length}`);
   const pr = () => T.buildPrompt(r, 'plan', {}).text; assert(pr().includes('Reply in English.'), 'English interface: plans are asked for in English');
   await run(1440); T.UI.follow('mei'); T.render(2); const evEn = els.events.children.length, tick = S().tick; drawn.length = 0;
   T.setLang('zh'); T.render(3);
-  const allow = new Set(['Agent', 'Town', 'AGENT', 'TOWN', 'AI', 'EN', 'Claude']), latin = s => [...new Set((s.match(/[A-Za-z]{2,}/g) || []).filter(w => !allow.has(w)))];
+  const allow = new Set(['Agent', 'Town', 'AGENT', 'TOWN', 'AI', 'EN', 'ATM', 'Claude']), latin = s => [...new Set((s.match(/[A-Za-z]{2,}/g) || []).filter(w => !allow.has(w)))];
   const aiSaid = ['Be friendly.', 'Hello! Lovely to meet you.', 'A walk in the park after work.'], cut = s => aiSaid.reduce((a, x) => a.split(x).join(''), s); // what the test AI answers, in English
   assert(T.lang === 'zh' && store.get('agent-town-lang') === 'zh' && S().tick === tick && /^第\d+天 (上午|下午)\d{1,2}:\d\d$/.test(txt('clock')) && els.events.children.length === evEn, 'one switch to Chinese leaves the town untouched: ' + txt('clock'));
   for (const id of T.IDS) { T.UI.follow(id); const left = latin(cut(page.seen())); if (left.length) assert(false, 'Chinese: English left on ' + id + '\'s page: ' + left.slice(0, 12).join(' ')); }
@@ -180,7 +182,14 @@ const yieldNow = () => new Promise(r => setImmediate(r));
   const tipZh = [...new Set(objs.flatMap(o => latin(cut(JSON.stringify(Object.values(T.inspect(o)).slice(2))))))].filter(w => !['idle', 'on', 'off', 'busy', 'name', 'act', 'still', 'true', 'false'].includes(w));
   assert(tipZh.length === 0, 'Chinese: every building and object tooltip is in Chinese' + (tipZh.length ? ': ' + tipZh.slice(0, 12).join(' ') : '')); console.log('  zh café:', JSON.stringify(T.inspect(cafeObj)));
   assert(pr().includes('Reply in Simplified Chinese.'), 'Chinese interface: plans are asked for in Simplified Chinese');
-  T.setLang('en'); T.render(5); const back = page.seen().replace(/中文/g, '').match(/[一-鿿]+/g) || [];
+  T.setLang('ja'); T.render(5);
+  assert(T.lang === 'ja' && store.get('agent-town-lang') === 'ja' && /^\d+日目 (午前|午後)\d{1,2}:\d\d$/.test(txt('clock')), 'switch to Japanese works cleanly: ' + txt('clock'));
+  const townJa = cut(page.seen());
+  assert(latin(townJa).length === 0 && CJK.test(townJa), 'Japanese: town history and panels have no English left over' + (latin(townJa).length ? ': ' + latin(townJa).slice(0, 12).join(' ') : ''));
+  const tipJa = [...new Set(objs.flatMap(o => latin(cut(JSON.stringify(Object.values(T.inspect(o)).slice(2))))))].filter(w => !['idle', 'on', 'off', 'busy', 'name', 'act', 'still', 'true', 'false'].includes(w));
+  assert(tipJa.length === 0, 'Japanese: every building and object tooltip is in Japanese' + (tipJa.length ? ': ' + tipJa.slice(0, 12).join(' ') : ''));
+  assert(pr().includes('Reply in Japanese.'), 'Japanese interface: plans are asked for in Japanese');
+  T.setLang('en'); T.render(6); const back = page.seen().replace(/日本語|中文/g, '').match(/[一-鿿ぁ-ヿ]+/g) || [];
   assert(T.lang === 'en' && /^Day \d+, \d{1,2}:\d\d (AM|PM)$/.test(txt('clock')) && back.length === 0, 'and back to English with nothing left over: ' + txt('clock') + (back.length ? ' ' + back.slice(0, 8).join(' ') : ''));
 
   // ---------- 8-bit look, determinism ----------

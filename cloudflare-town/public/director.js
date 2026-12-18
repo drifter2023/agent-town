@@ -77,10 +77,11 @@ function scoreMoments(snap) {
           kind: 'bond',
           score: 100,
           targetKey: 'bond:' + pair + ':' + e.tick,
+          bondText: e.text,
           people: [a.id, b.id],
           isTalk: false,
           holdMs: 18_000,
-          caption: e.text.replace(/\.$/, ''),
+          caption: (i18n && i18n.journal ? i18n.journal(e.text) : e.text).replace(/[.。]$/, ''),
           resolve: cur => [a.id, b.id].map(id => cur.byId.get(id)).filter(Boolean).map(r => cur.iso(...cur.spotOf(r))),
         });
         break;
@@ -321,7 +322,9 @@ function create(opts = {}) {
     const P = snap.i18n && snap.i18n.place ? snap.i18n.place : (s => s);
     const E = snap.i18n && snap.i18n.eventName ? snap.i18n.eventName : (s => s);
     const A = snap.i18n && snap.i18n.activity ? snap.i18n.activity : (s => s);
-    if (current.kind === 'resident' || current.kind === 'scenic') {
+    if (current.kind === 'bond' && current.bondText) {
+      current.caption = (snap.i18n && snap.i18n.journal ? snap.i18n.journal(current.bondText) : current.bondText).replace(/[.。]$/, '');
+    } else if (current.kind === 'resident' || current.kind === 'scenic') {
       const r = byId.get(current.people[0]);
       if (r) current.caption = T ? T('app.dir.res', { name: r.name, act: A(r.activity) }) : `${r.name} · ${r.activity}`;
     } else if (current.kind === 'night' && current.zoneLabel) {
